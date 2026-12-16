@@ -437,7 +437,11 @@ function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']
   else if(lo&&lo<p)s.push(`A 1-hour close below ${F(lo)} would turn it weaker.`);
   else if(hi&&hi>p)s.push(`A 1-hour close above ${F(hi)} would turn it stronger.`);
   s.push(r.signal&&r.signal.startsWith('STRONG')?`The scanner sees a ${r.side} setup scoring ${(+r.score).toFixed(1)}/10.`:`No trade setup right now (score ${(+r.score||0).toFixed(1)}/10).`);
-  return{pair:r.pair,dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' ')}}
+  const sg=b=>b==='up'?1:b==='down'?-1:0;let sum=sg(b4)+sg(b1)+.5*sg(b15);
+  if(r.fc)sum+=r.fc.rising?.5:-.5;const tr=ex.top&&ex.top.ratio;if(tr)sum+=Math.max(-.5,Math.min(.5,(tr-1)));
+  if(rs!=null)sum+=rs>=70?-.3:rs<=30?.3:0;if(r.f8!=null)sum+=r.f8>.0005?-.3:r.f8<-.0005?.3:0;
+  const bull=Math.round(Math.max(5,Math.min(95,50+50*sum/4.1)));
+  return{pair:r.pair,dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' '),bull,topR:tr||null,allR:r.ls||null}}
 async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=opt.sources||SOURCES;
   const list=[...new Set(['BTC',...coins])];const loaded={};let done=0;
   prog('Fetching '+list.length+' coins on 4 timeframes',5);
