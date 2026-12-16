@@ -160,12 +160,11 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
     <div class="scanrow">
       <input id="scanCoins" value="BTC ETH SOL SUI" autocomplete="off" spellcheck="false" aria-describedby="scanStatus">
       <button type="button" id="freeBtn">Free live scan</button>
-      <button type="submit" id="scanBtn" class="ghost">Deep scan with Claude</button>
     </div>
     <div class="chips" id="chips"></div>
-    <div class="row" style="margin-top:0;align-items:center"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="autoScan" style="width:22px;min-height:22px"> Auto-scan every 15 minutes and notify me of strong setups</label><button type="button" class="ghost" id="copyPlan" style="min-height:36px">Copy plan</button></div>
+    <div class="row" style="margin-top:0;align-items:center"><button type="button" class="ghost" id="copyPlan" style="min-height:36px">Copy plan</button></div>
     <div class="prog" id="scanProg" hidden><i id="scanBar"></i></div>
-    <p class="small" id="scanStatus" style="margin:8px 0 0">Tap coins to add or remove them, or type any coin. Free live scan runs in your browser in a few seconds, checks the news calendar and runs automatic safety checks, and uses no Claude tokens. Deep scan asks Claude to also check the macro calendar and review the numbers; it takes 2 to 4 minutes and uses tokens.</p>
+    <p class="small" id="scanStatus" style="margin:8px 0 0">Tap coins to add or remove them, or type any coin. Free live scan runs in your browser in a few seconds, checks the news calendar and runs automatic safety checks, and uses no Claude tokens.</p>
   </form>
   <h1 id="aTitle">Latest scan</h1>
   <p class="lede" id="aSub">Loading the latest scan…</p>
@@ -940,7 +939,7 @@ let scanT0=0,scanTimer=null,lastAlertKey='';
 const setStatus=(t,pct)=>{$('scanStatus').textContent=t;if(pct!=null){$('scanProg').hidden=false;$('scanBar').style.width=pct+'%'}};
 function stopTimer(){clearInterval(scanTimer);scanTimer=null}
 function startTimer(){stopTimer();scanTimer=setInterval(()=>tick(reqStep),1000);tick(reqStep)}
-function busy(on){$('scanBtn').disabled=on;$('freeBtn').disabled=on;$('scanBtn').textContent=on?'Scanning…':'Deep scan with Claude';if(!on)stopTimer()}
+function busy(on){$('freeBtn').disabled=on;if(!on)stopTimer()}
 function tick(step){const s=Math.round((Date.now()-scanT0)/1000);const pct=Math.min(95,5+s/2.4);setStatus(`${step||'Starting a scan run'} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} elapsed`,pct)}
 let reqStep='',doneTs=0;
 function onRequest(r){
@@ -950,7 +949,7 @@ function onRequest(r){
   else if((r.status==='running'||r.status==='queued')&&(+r.ts||0)>doneTs&&Date.now()-(+r.ts||0)<10*60e3){if(!scanTimer){busy(true);scanT0=+r.ts||Date.now();startTimer()}}
 }
 $('scanForm').addEventListener('submit',async ev=>{
-  ev.preventDefault();
+  ev.preventDefault();if(!$('freeBtn').disabled)$('freeBtn').click();return;
   const coins=clean($('scanCoins').value);
   if(!coins.length){setStatus('Type at least one coin, like SOL.');return}
   $('scanCoins').value=coins.join(' ');
@@ -997,14 +996,14 @@ $('freeBtn').addEventListener('click',async()=>{
     if(ts.locked){r.alert.signal='CIRCUIT BREAKER TRIGGERED — TRADING LOCKED FOR TODAY';r.alert.plan=null;r.alert.catalyst='Locked: '+ts.why.join(', ')+'.'}
     else if(ts.rolling&&r.alert.plan){const P=r.alert.plan;['size','risk','net1','net2','fees'].forEach(k=>P[k]=+P[k]/2);P.leverage=+P.leverage/2;r.alert.catalyst='Half size: last 5 trades are net negative. '+r.alert.catalyst}
     alert=r.alert;renderAlert();recordScan(r);
-    if(/^STRONG/.test(alert.signal)&&document.hidden!==false&&$('autoScan').checked)notify(alert);
+    if(/^STRONG/.test(alert.signal)&&document.hidden!==false&&$('autoScan')?.checked)notify(alert);
     try{localStorage.setItem(LSA,JSON.stringify(alert))}catch(e){}
     if(db){try{await db.doc('desk/alert').set(alert)}catch(e){}}
     setStatus('Free scan finished at '+alert.updated+'. See Automatic checks below before entering.',100);
     setTimeout(()=>{$('scanProg').hidden=true},1500);
     document.getElementById('aTitle').scrollIntoView({behavior:'smooth'});
   }catch(e){
-    setStatus(inClaude?'Claude blocks pages from reaching exchanges directly, so the free scan only works in your downloaded copy of this page (see "Free scanner on your computer" below). Deep scan works here.':'Could not reach the exchanges: '+(e.message||e)+'. Check your internet connection, or try again in a minute.',0);
+    setStatus(inClaude?'Claude blocks pages from reaching exchanges directly, so scans only work on your site: https://anto1vfx.github.io/trading-desk/':'Could not reach the exchanges: '+(e.message||e)+'. Check your internet connection, or try again in a minute.',0);
   }finally{busy(false);$('freeBtn').textContent='Free live scan'}
 });
 /* ---------- scan record and outcome tracking ---------- */
@@ -1028,7 +1027,7 @@ function renderTrack(){if(!$('trStats'))return;const P=scans.filter(s=>s.entry);
 
 /* ---------- auto-scan and notifications ---------- */
 let autoT=null;
-$('autoScan').addEventListener('change',async e=>{
+$('autoScan')?.addEventListener('change',async e=>{
   if(e.target.checked){if(inClaude){setStatus('Auto-scan works in your downloaded or hosted copy, not inside Claude.');e.target.checked=false;return}
     try{if(window.Notification&&Notification.permission==='default')await Notification.requestPermission()}catch(x){}
     autoT=setInterval(()=>{if(!$('freeBtn').disabled)$('freeBtn').click()},15*60e3);setStatus('Auto-scan on: every 15 minutes while this page stays open.')}
@@ -1090,8 +1089,8 @@ drawChart();
   els.forEach(el=>{el.classList.add('reveal');io.observe(el)});
   const links=[...document.querySelectorAll('nav a')],secs=links.map(l=>document.querySelector(l.getAttribute('href'))).filter(Boolean);
   const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.forEach(l=>l.classList.toggle('act',l.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-45% 0px -50% 0px'});secs.forEach(s=>so.observe(s))})();
-if(inClaude)$('freeBtn').title='Works in your downloaded copy of this page';
-else{$('scanBtn').title='Deep scan works only inside Claude';}
+if(inClaude)$('freeBtn').title='Scans work on your site, not inside Claude';
+
 
 /* ---------- page storage: journal rows and the latest scan ---------- */
 (async()=>{
