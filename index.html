@@ -247,7 +247,7 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
   <h2>Trade journal</h2>
   <p class="lede">Log each closed trade here. The circuit breaker above reads today's entries. Trades saved here are stored with this page, so I can read them for your weekly review.</p>
   <div class="strip" id="jStats"></div>
-  <div class="card" style="margin-top:20px"><h3>Scanner track record</h3><p class="small">Every free scan is saved. Later scans check the candles to see whether each plan hit TP1 or its stop first. After a few weeks this shows whether the score really works.</p><div id="trStats" class="strip"></div><div class="scroll" id="trTable" style="margin-top:12px"></div></div>
+  
   <div class="jl">
     <form class="card" id="jForm">
       <h3>Log trade</h3>
@@ -945,18 +945,18 @@ const saveScans=()=>{try{localStorage.setItem(LSS,JSON.stringify(scans.slice(-50
 function recordScan(r){const now=Date.now();
   for(const x of r.results){if(!x.plan)continue;const p=x.plan;
     scans.push({id:'s'+now.toString(36)+x.sym,ts:now,sym:x.sym,side:x.side,signal:x.signal,score:+x.score.toFixed(2),grade:x.grade,setup:x.setup,regime:r.btc.regime,session:r.alert.session,entry:p.entry,sl:p.sl,tp1:p.tp1,type:p.type,status:p.entry?'pending':'no plan'})}
-  saveScans();renderTrack();checkOutcomes()}
+  saveScans()}
 let checking=false;
 async function checkOutcomes(){if(checking||inClaude)return;checking=true;const now=Date.now();
   try{for(const s of scans.filter(x=>x.status==='pending'&&now-x.ts>15*60e3).slice(0,15)){const o=await DeskEngine.outcome(s);if(o.status!=='pending'){s.status=o.status;s.done=o.t||now}}}finally{checking=false;saveScans();renderTrack()}}
-function renderTrack(){const P=scans.filter(s=>s.entry);const done=P.filter(s=>['win','loss'].includes(s.status));
+function renderTrack(){if(!$('trStats'))return;const P=scans.filter(s=>s.entry);const done=P.filter(s=>['win','loss'].includes(s.status));
   const grp=k=>{const m={};done.forEach(s=>{const g=(k==='strong'?(/^STRONG/.test(s.signal)?'Strong signals':'Rejected setups'):s[k])||'–';(m[g]=m[g]||{w:0,n:0});m[g].n++;if(s.status==='win')m[g].w++});return m};
   const wr=d=>d.length?Math.round(100*d.filter(s=>s.status==='win').length/d.length)+'%':'–';
   const st=grp('strong');
   $('trStats').innerHTML=[[P.length,'Plans saved'],[done.length,'Finished'],[wr(done),'TP1 before stop'],...Object.entries(st).map(([k,v])=>[Math.round(100*v.w/v.n)+'% of '+v.n,k])].map(([b,l])=>`<div class="stat"><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
   const rows=[...scans].reverse().slice(0,20);
   $('trTable').innerHTML=rows.length?`<table class="stack"><thead><tr><th>When</th><th>Coin</th><th>Signal</th><th>Score</th><th>Setup</th><th>Result</th></tr></thead><tbody>`+rows.map(s=>`<tr><td>${esc(new Date(s.ts).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.sym)} ${esc(s.side||'')}</td><td>${esc(s.signal)}</td><td>${f2(+s.score,1)}</td><td>${esc(s.setup||'')}</td><td style="color:${s.status==='win'?'var(--up)':s.status==='loss'?'var(--dn)':'var(--mute)'}">${esc(s.status)}</td></tr>`).join('')+'</tbody></table>':'<p class="empty">No scans saved yet.</p>'}
-renderTrack();setTimeout(checkOutcomes,3000);
+
 
 /* ---------- auto-scan and notifications ---------- */
 let autoT=null;
