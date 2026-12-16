@@ -255,11 +255,11 @@ function analyse(sym,L,btc,sess,lossesToday,ctx){
   if(synth)out.notes.push('No real target within reach: TP1 is a plain 2R guess');
   let sig=grade==='C'||mult===0?'WAIT — NO SETUP':synth?'NO TRADE — NO REAL TARGET':(p.rr<RULES.min_rr||p.rr1<RULES.min_rr_tp1)?'NO TRADE — POOR R:R':side==='long'?'STRONG LONG':'STRONG SHORT';
   if(btc.veto&&side==='long'&&sym!=='BTC')sig='WAIT — NO SETUP';
-  return Object.assign(out,{score,bd,grade,signal:sig,sw,zones,plan:sig==='WAIT — NO SETUP'?null:p,invalid:`15m close ${side==='long'?'below':'above'} ${+S.toPrecision(6)}`})}
+  return Object.assign(out,{score,bd,grade,signal:sig,sw,zones,planAny:p,plan:sig==='WAIT — NO SETUP'?null:p,invalid:`15m close ${side==='long'?'below':'above'} ${+S.toPrecision(6)}`})}
 
 /* ---- automatic checks that stand in for a human review ---- */
 function review(r,L,btc,mac,ctx,now=Date.now()){
-  const C=[],add=(name,status,detail)=>C.push({name,status,detail});const c=L.c,side=r.side,dir=side==='short'?-1:1;
+  const C=(r.extraChecks||[]).slice(),add=(name,status,detail)=>C.push({name,status,detail});const c=L.c,side=r.side,dir=side==='short'?-1:1;
   const age=(now-(c['5m'].at(-1).t+TFMS['5m']))/60e3;add('Live data',age<=12?'pass':'fail',age<=12?`${r.source}, latest closed candle ${Math.max(0,Math.round(age))} min ago`:`Latest 5m candle closed ${Math.round(age)} min ago, so data may be stale`);
   const gaps=c['15m'].slice(-96).filter((x,i,a)=>i&&x.t-a[i-1].t>TFMS['15m']*1.5).length;if(gaps)add('Candle gaps','warn',`${gaps} missing 15m candles in the last day`);
   if(mac.block)add('News calendar','fail',`${mac.block.name} at ${ukTime(mac.block.t)}. No new trades from 2h before to 1h after`);
@@ -319,6 +319,100 @@ function toAlert(r,btc,sess,others,ctx){const p=r.plan||{},f=[];
     others,live:true}}
 
 
+/* ---- extra free data: real liquidations, top traders, order book walls, Hyperliquid, Coinbase premium, Deribit options ---- */
+async function postJ(url,body,ms=10000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
+const ctValCache={};
+async function okxLiqs(sym){const id=sym+'-USDT-SWAP';
+  if(ctValCache[sym]==null){const ins=await safe(()=>getJ('https://www.okx.com/api/v5/public/instruments',{instType:'SWAP',instId:id},8000,1));ctValCache[sym]=ins&&ins.data&&ins.data[0]?+ins.data[0].ctVal:0}
+  const cv=ctValCache[sym];if(!cv)return null;
+  const d=await getJ('https://www.okx.com/api/v5/public/liquidation-orders',{instType:'SWAP',uly:sym+'-USDT',state:'filled',limit:100},8000,1);
+  const out=[];for(const g of d.data||[])for(const x of g.details||[]){const px=+x.bkPx,usd=+x.sz*cv*px;if(!(usd>0))continue;
+    const who=x.posSide==='long'||x.posSide==='short'?x.posSide:(x.side==='sell'?'long':'short');out.push({t:+x.ts,px,usd,who,src:'OKX'})}
+  return out}
+function liqSummary(ev,now=Date.now()){if(!ev||!ev.length)return null;const s={l1:0,s1:0,l4:0,s4:0,n:0,big:null};
+  for(const e of ev){const age=now-e.t;if(age>4*36e5)continue;s.n++;if(e.who==='long'){s.l4+=e.usd;if(age<=36e5)s.l1+=e.usd}else{s.s4+=e.usd;if(age<=36e5)s.s1+=e.usd}if(!s.big||e.usd>s.big.usd)s.big=e}
+  return s.n?s:null}
+async function topTraders(sym){const d=await getJ('https://fapi.binance.com/futures/data/topLongShortPositionRatio',{symbol:bsym(sym),period:'1h',limit:2},8000,1);
+  if(!Array.isArray(d)||!d.length)return null;const x=d.at(-1);return{ratio:+x.longShortRatio,long:+x.longAccount||null}}
+async function bookFor(sym,L){const tries=[()=>getJ(Binance.F+'/fapi/v1/depth',{symbol:bsym(sym),limit:500},8000,1).then(d=>({bids:d.bids.map(x=>[+x[0],+x[1]]),asks:d.asks.map(x=>[+x[0],+x[1]])})),
+    ()=>getJ(Bybit.B+'/v5/market/orderbook',{category:'linear',symbol:bsym(sym),limit:200},8000,1).then(d=>({bids:d.result.b.map(x=>[+x[0],+x[1]]),asks:d.result.a.map(x=>[+x[0],+x[1]])})),
+    ()=>getJ(OKX.O+'/api/v5/market/books',{instId:sym+'-USDT-SWAP',sz:400},8000,1).then(d=>{const b=d.data[0],cv=ctValCache[sym]||1;return{bids:b.bids.map(x=>[+x[0],+x[1]*cv]),asks:b.asks.map(x=>[+x[0],+x[1]*cv])}})];
+  for(const f of tries){const b=await safe(f);if(b&&b.bids.length&&b.asks.length)return b}return null}
+function walls(book,price){if(!book)return null;const res={bid:[],ask:[]};
+  for(const side of['bid','ask']){const lv=side==='bid'?book.bids:book.asks,B=new Map();
+    for(const[p,q]of lv){if(Math.abs(p/price-1)>.03)continue;const k=Math.round(p/(price*.001));B.set(k,(B.get(k)||0)+p*q)}
+    const arr=[...B.entries()].map(([k,u])=>[k*price*.001,u]);if(arr.length<5)continue;const med=[...arr.map(a=>a[1])].sort((a,b)=>a-b)[Math.floor(arr.length/2)];
+    res[side]=arr.filter(a=>a[1]>=4*med&&a[1]>=1e5).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([p,u])=>({px:p,usd:u}))}
+  return res}
+async function coinExtras(sym,L){const [lq,tt,bk]=await Promise.all([safe(()=>okxLiqs(sym)),safe(()=>topTraders(sym)),safe(()=>bookFor(sym,L))]);
+  const live=(G.DeskLiveLiq&&G.DeskLiveLiq[sym])||[];const ev=(lq||[]).concat(live);
+  return{liq:liqSummary(ev),top:tt,walls:bk?walls(bk,L.d.mark):null}}
+async function hlCtx(){const d=await postJ('https://api.hyperliquid.xyz/info',{type:'metaAndAssetCtxs'});const u=d[0].universe,c=d[1],o={};
+  u.forEach((a,i)=>{const x=c[i];if(x)o[a.name]={f8:+x.funding*8,oiUsd:+x.openInterest*+x.markPx,px:+x.markPx}});return o}
+async function cbPremium(){const [cb,bn]=await Promise.all([getJ('https://api.exchange.coinbase.com/products/BTC-USD/ticker',null,8000,1),getJ('https://data-api.binance.vision/api/v3/ticker/price',{symbol:'BTCUSDT'},8000,1)]);
+  const a=+cb.price,b=+bn.price;return a>0&&b>0?100*(a/b-1):null}
+const MON={JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11};
+async function deribit(cur,now=Date.now()){const [bs,dv]=await Promise.all([getJ('https://www.deribit.com/api/v2/public/get_book_summary_by_currency',{currency:cur,kind:'option'},10000,1),
+    safe(()=>getJ('https://www.deribit.com/api/v2/public/get_volatility_index_data',{currency:cur,start_timestamp:now-3*36e5,end_timestamp:now,resolution:3600},8000,1))]);
+  const ex=new Map();let pOI=0,cOI=0;
+  for(const x of bs.result||[]){const m=/-(\d{1,2})([A-Z]{3})(\d{2})-(\d+(?:d\d+)?)-([CP])$/.exec(x.instrument_name);if(!m)continue;
+    const t=Date.UTC(2000+ +m[3],MON[m[2]],+m[1],8),k=+m[4].replace('d','.'),oi=+x.open_interest||0;if(m[5]==='C')cOI+=oi;else pOI+=oi;
+    if(!ex.has(t))ex.set(t,[]);ex.get(t).push([k,m[5],oi])}
+  const exp=[...ex.keys()].filter(t=>t-now>12*36e5).sort((a,b)=>a-b);let mp=null,mpT=null;
+  for(const t of exp){const L=ex.get(t);const tot=L.reduce((s,x)=>s+x[2],0);if(tot<50)continue;const ks=[...new Set(L.map(x=>x[0]))].sort((a,b)=>a-b);let best=Infinity;
+    for(const P of ks){let pain=0;for(const[k,cp,oi]of L)pain+=oi*(cp==='C'?Math.max(0,P-k):Math.max(0,k-P));if(pain<best){best=pain;mp=P}}mpT=t;break}
+  const dvol=dv&&dv.result&&dv.result.data&&dv.result.data.length?+dv.result.data.at(-1)[4]:null;
+  return{pc:cOI?pOI/cOI:null,maxPain:mp,expiry:mpT,dvol}}
+async function globalExtras(){const [hl,prem,ob,oe]=await Promise.all([safe(hlCtx),safe(cbPremium),safe(()=>deribit('BTC')),safe(()=>deribit('ETH'))]);
+  return{hl,premium:prem,opt:{BTC:ob,ETH:oe}}}
+/* nudge the score with the extra data and add plain-English checks */
+function enrich(r,X,gx){const C=r.extraChecks=[],add=(n,s,d)=>C.push({name:n,status:s,detail:d}),side=r.side,dir=side==='short'?-1:1,M=v=>'$'+(v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K');
+  r.ex=X||{};r.gx=gx||{};const bd=r.bd;
+  const lq=X&&X.liq;if(lq){add('Real liquidations','pass',`Last hour: ${M(lq.l1)} longs and ${M(lq.s1)} shorts liquidated (4h: ${M(lq.l4)} / ${M(lq.s4)})`);
+    if(side&&r.sw&&bd){const mine=side==='long'?lq.l1:lq.s1,other=side==='long'?lq.s1:lq.l1;if(mine>2*other&&mine>5e4){bd.liq=Math.min(2,bd.liq+.25);r.notes.push(`Real ${side==='long'?'long':'short'} liquidations confirm the sweep`)}}}
+  const tt=X&&X.top;if(tt&&tt.ratio){const lean=tt.ratio>1.1?'long':tt.ratio<.9?'short':'neutral';
+    if(side&&bd){if(lean===side){bd.flow=Math.min(1.5,bd.flow+.25)}else if(lean!=='neutral'){bd.flow=Math.max(0,bd.flow-.25);add('Big traders','warn',`Binance top traders lean ${lean} (ratio ${tt.ratio.toFixed(2)}), against this ${side}`)}}
+    if(!C.some(c=>c.name==='Big traders'))add('Big traders','pass',`Binance top traders lean ${lean} (ratio ${tt.ratio.toFixed(2)})`)}
+  const h=gx&&gx.hl&&gx.hl[r.sym];if(h){r.hlF8=h.f8;if(side&&h.f8*dir>.0005)add('Hyperliquid funding','warn',`Funding ${(100*h.f8).toFixed(3)}% per 8h on Hyperliquid: your side is crowded there`);else add('Hyperliquid funding','pass',`${(100*h.f8).toFixed(4)}% per 8h, open interest ${M(h.oiUsd)}`)}
+  const pr=gx&&gx.premium;if(pr!=null){const lean=pr>.05?'long':pr<-.05?'short':null;
+    if(side&&bd&&lean){if(lean===side)bd.btc=Math.min(2,bd.btc+.25);else{bd.btc=Math.max(0,bd.btc-.25);add('Coinbase premium','warn',`${pr.toFixed(3)}%: US buyers are ${pr<0?'selling':'buying'}, against this ${side}`)}}
+    if(!C.some(c=>c.name==='Coinbase premium'))add('Coinbase premium','pass',`${pr>=0?'+':''}${pr.toFixed(3)}% (${pr>.05?'US buyers active':pr<-.05?'US selling':'neutral'})`)}
+  const op=gx&&gx.opt&&(gx.opt[r.sym]||gx.opt.BTC);if(op&&op.maxPain&&(r.sym==='BTC'||r.sym==='ETH')){const d=100*(op.maxPain/r.price-1);
+    add('Options',op.dvol>80?'warn':'pass',`Max pain ${fmt(op.maxPain)} (${d>=0?'+':''}${d.toFixed(1)}%) for ${new Date(op.expiry).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}, put/call ${op.pc?op.pc.toFixed(2):'?'}`+(op.dvol?`, implied vol ${op.dvol.toFixed(0)}`:''))}
+  const w=X&&X.walls;if(w&&r.plan){const p=r.plan,T=p.tp1,E=p.entry,opp=side==='long'?w.ask:w.bid;
+    const blk=(opp||[]).find(x=>(x.px-E)*dir>0&&(T-x.px)*dir>0);if(blk)add('Order book wall','warn',`${side==='long'?'Sell':'Buy'} wall of ${M(blk.usd)} at ${fmt(blk.px)}, before your TP. Price may stall there`);
+    else add('Order book wall','pass','No big wall between entry and TP')}}
+/* ---- backtest: replay the scorer on the last ~2 weeks and check TP vs stop ---- */
+async function histCandles(sym,need){const plans=[[Binance,{'4h':500,'1h':1000,'15m':1500,'1d':120}],[Bybit,{'4h':500,'1h':1000,'15m':1000,'1d':120}],[OKX,{'4h':300,'1h':300,'15m':300,'1d':120}]];
+  for(const[src,n]of plans){try{const tfs=['4h','1h','15m','1d'];const a=await Promise.all(tfs.map(tf=>src.candles(sym,tf,n[tf])));const now=Date.now(),c={};tfs.forEach((tf,i)=>c[tf]=closed(a[i],tf,now));
+    if(c['15m'].length>=400)return{src:src.name,c}}catch(e){}}
+  return null}
+async function backtest(sym,opt={}){const prog=opt.onProgress||(()=>{});prog('Downloading history',5);
+  const [H,B]=await Promise.all([histCandles(sym),sym==='BTC'?null:histCandles('BTC')]);const Hb=sym==='BTC'?H:B;
+  if(!H||!Hb)throw new Error('Could not download enough history');
+  const c15=H.c['15m'],step=4,start=Math.max(300,c15.length-1200),res=[];
+  const cut=(arr,T,tf)=>{let j=arr.length;while(j>0&&arr[j-1].t+TFMS[tf]>T)j--;return arr.slice(Math.max(0,j-300),j)};
+  for(let i=start;i<c15.length-48;i+=step){const T=c15[i].t+TFMS['15m'];
+    const c={'4h':cut(H.c['4h'],T,'4h'),'1h':cut(H.c['1h'],T,'1h'),'15m':cut(c15,T,'15m')};c['5m']=c['15m'];
+    const bc={'4h':cut(Hb.c['4h'],T,'4h'),'1h':cut(Hb.c['1h'],T,'1h')};
+    if(['4h','1h','15m'].some(tf=>c[tf].length<60)||bc['4h'].length<60||bc['1h'].length<60)continue;
+    const v4=view(bc['4h']),v1=view(bc['1h']),rg=regime(bc['4h']);
+    const btc={bias4h:v4.bias,bias1h:v1.bias,veto:v1.st.last_low!=null&&bc['1h'].at(-1).c<v1.st.last_low,swing_low:v1.st.last_low,swing_high:v1.st.last_high,...rg};
+    const L={c,d:{mark:c['15m'].at(-1).c,oi:[]},spot:null,day:cut(H.c['1d'],T,'1d'),xq:[]};
+    let r;try{r=analyse(sym,L,btc,session(new Date(T)),0,null)}catch(e){continue}
+    if(!r.side||!r.planAny||r.planAny.synthetic)continue;const p=r.planAny,dir=r.side==='long'?1:-1;let filled=false,out=null;
+    for(let k=i+1;k<Math.min(c15.length,i+49);k++){const x=c15[k];
+      if(!filled){if(k>i+4)break;if((dir>0&&x.l<=p.entry)||(dir<0&&x.h>=p.entry)||p.type==='Market')filled=true;else continue}
+      const hitS=dir>0?x.l<=p.sl:x.h>=p.sl,hitT=dir>0?x.h>=p.tp1:x.l<=p.tp1;
+      if(hitS){out=-1;break}if(hitT){out=Math.abs(p.tp1-p.entry)/Math.abs(p.entry-p.sl);break}}
+    if(filled)res.push({t:T,score:r.score,strong:r.signal.startsWith('STRONG'),r:out==null?0:out,result:out==null?'timeout':out<0?'loss':'win'});
+    if(res.length%10===0)prog(`Replayed ${Math.round(100*(i-start)/(c15.length-48-start))}%`,10+80*(i-start)/(c15.length-48-start));
+    if((i-start)%40===0)await sleep(0)}
+  const bucket=f=>{const x=res.filter(f),d=x.filter(y=>y.result!=='timeout');return{n:x.length,done:d.length,win:d.length?d.filter(y=>y.result==='win').length/d.length:null,avgR:x.length?x.reduce((s,y)=>s+y.r,0)/x.length:null}};
+  prog('Done',100);
+  return{sym,src:H.src,from:res.length?res[0].t:null,to:res.length?res.at(-1).t:null,all:bucket(()=>true),low:bucket(x=>x.score<4),mid:bucket(x=>x.score>=4&&x.score<6),high:bucket(x=>x.score>=6),strong:bucket(x=>x.strong),n:res.length,note:'No open interest, funding or order-flow history, so those parts of the score are left out; 5m uses 15m candles.'}}
+
 /* ---- plain-English summary per coin ---- */
 function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']?.bias,p=r.price,F=x=>x==null||!isFinite(x)?'?':'$'+(+x).toLocaleString('en-US',{maximumFractionDigits:x>=1000?1:x>=10?2:x>=1?3:5});
   const dir=b4==='up'&&b1==='up'?'up':b4==='down'&&b1==='down'?'down':(b4==='up'||b1==='up')&&!(b4==='down'||b1==='down')?'leaning up':(b4==='down'||b1==='down')&&!(b4==='up'||b1==='up')?'leaning down':'sideways';
@@ -333,6 +427,10 @@ function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']
   if(r.f8!=null)fl.push(Math.abs(r.f8)>.0005?`funding is high (${(r.f8*100).toFixed(3)}%), so ${r.f8>0?'longs':'shorts'} are crowded`:'funding is normal');
   if(r.fc)fl.push(`futures buying is ${r.fc.rising?'rising':'falling'}`);
   if(fl.length)s.push(fl.join(', ').replace(/^./,c=>c.toUpperCase())+'.');
+  const ex=r.ex||{},M=v=>'$'+(v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K');
+  if(ex.liq)s.push(`In the last hour ${M(ex.liq.l1)} of longs and ${M(ex.liq.s1)} of shorts were liquidated.`);
+  if(ex.top&&ex.top.ratio)s.push(`Binance's biggest traders are ${ex.top.ratio>1.1?'mostly long':ex.top.ratio<.9?'mostly short':'split'} (ratio ${ex.top.ratio.toFixed(2)}).`);
+  if(ex.walls){const a=ex.walls.ask&&ex.walls.ask[0],b=ex.walls.bid&&ex.walls.bid[0];if(a||b)s.push([a?`a big sell wall sits at ${F(a.px)}`:'',b?`a big buy wall at ${F(b.px)}`:''].filter(Boolean).join(' and ').replace(/^./,c=>c.toUpperCase())+'.')}
   if(dir.includes('up')&&lo&&lo<p)s.push(`The upward view is wrong if a 1-hour candle closes below ${F(lo)}.`);
   else if(dir.includes('down')&&hi&&hi>p)s.push(`The downward view is wrong if a 1-hour candle closes above ${F(hi)}.`);
   else if(lo&&hi&&lo<p&&hi>p)s.push(`A 1-hour close above ${F(hi)} or below ${F(lo)} would show the next direction.`);
@@ -343,17 +441,19 @@ function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']
 async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=opt.sources||SOURCES;
   const list=[...new Set(['BTC',...coins])];const loaded={};let done=0;
   prog('Fetching '+list.length+' coins on 4 timeframes',5);
-  const ctxP=opt.noContext?Promise.resolve(null):context();
+  const ctxP=opt.noContext?Promise.resolve(null):context(),gxP=opt.noContext?Promise.resolve(null):globalExtras();
   /* at most 5 coins at once, to stay well inside exchange rate limits */
   const q=list.slice();await Promise.all(Array.from({length:Math.min(5,q.length)},async()=>{while(q.length){const s=q.shift();loaded[s]=await load(s,sources);done++;prog(`Fetched ${done} of ${list.length}`,5+75*done/list.length)}}));
   if(!loaded.BTC.name)throw new Error('No exchange reachable. '+loaded.BTC.errs.join(' | '));
   prog('Reading market mood and headlines',85);const ctx=await ctxP;
-  prog('Scoring',90);
+  prog('Reading liquidations, big traders and order books',88);const gx=await gxP;
+  const exs={};await Promise.all(coins.filter(s=>loaded[s]&&loaded[s].name).map(async s=>{exs[s]=opt.noContext?null:await safe(()=>coinExtras(s,loaded[s]))}));
+  prog('Scoring',92);
   const bc=loaded.BTC.c,v4=view(bc['4h']),v1=view(bc['1h']),rg=regime(bc['4h']);
   const btc={bias4h:v4.bias,bias1h:v1.bias,veto:v1.st.last_low!=null&&bc['1h'].at(-1).c<v1.st.last_low,swing_low:v1.st.last_low,swing_high:v1.st.last_high,...rg};
   const sess=session(),res=[],failed=[],mac=macro();
   for(const s of coins){const L=loaded[s];if(!L.name){failed.push(s);continue}
-    const r=analyse(s,L,btc,sess,opt.lossesToday||0,ctx);r.corrBtc=s==='BTC'?1:corr(L.c['1h'],bc['1h']);
+    const r=analyse(s,L,btc,sess,opt.lossesToday||0,ctx);try{enrich(r,exs[s],gx)}catch(_){}r.corrBtc=s==='BTC'?1:corr(L.c['1h'],bc['1h']);
     if(r.plan&&L.src.depth){const b=await safe(()=>L.src.depth(s));if(b)r.slipBook=bookSlip(b,r.side,r.plan.size)}
     review(r,L,btc,mac,ctx);res.push(r)}
   if(!res.length)throw new Error('No data for '+coins.join(', '));
@@ -367,6 +467,8 @@ async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=op
   al.macro=`BTC 4H ${btc.bias4h}, 1H ${btc.bias1h}, ATR ${btc.atr_pct}%, ADX ${btc.adx}. `+(ctx&&ctx.usdtD!=null?`USDT.D ${ctx.usdtD.toFixed(2)}%, market cap ${ctx.mcap24>=0?'+':''}${ctx.mcap24.toFixed(1)}% 24h. `:'USDT.D unavailable. ')+(mac.block?`${mac.block.name} ${ukTime(mac.block.t)}: NO NEW TRADES`:mac.soon?`Next: ${mac.soon.name} ${ukTime(mac.soon.t)}`:'No major US release in 12h');
   if(ctx){al.mood={fng:ctx.fng||null,trending:ctx.trending||[],usdtD:ctx.usdtD??null,mcap24:ctx.mcap24??null};const cn=coinNews(ctx,top.sym);al.news=(cn?cn.latest:[]).concat(marketRisky(ctx)).slice(0,5).map(n=>({title:n.title,url:/^https:\/\//.test(n.url)?n.url:'',src:n.src,t:n.t,risky:RISKY.test(n.title)}))}
   al.coins=res.map(x=>{try{return brief(x)}catch(_){return{pair:x.pair,dir:'sideways',score:+x.score||0,signal:x.signal,text:''}}}).concat(failed.map(s=>({pair:s+'/USDT',dir:'none',score:0,signal:'NO DATA',text:'Not found on Binance, Bybit or OKX futures.'})));
+  al.extra={liq:top.ex&&top.ex.liq||null,top:top.ex&&top.ex.top||null,walls:top.ex&&top.ex.walls||null,hl:gx&&gx.hl&&gx.hl[top.sym]||null};
+  if(gx){al.mood=al.mood||{};al.mood.premium=gx.premium;al.mood.opt=gx.opt;al.mood.hlBtc=gx.hl&&gx.hl.BTC||null}
   al.candles=loaded[top.sym].c['15m'].slice(-120).map(x=>[x.t,x.o,x.h,x.l,x.c]);al.source=top.source;
   return{alert:al,results:res,btc,ctx}}
 
@@ -383,6 +485,6 @@ async function outcome(rec,sources=SOURCES){if(!rec.entry||!rec.sl||!rec.tp1)ret
     if(x.t-(fillT||rec.ts)>3*36e5)return{status:'time stop',t:x.t}}
   return{status:'pending'}}
 
-G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,_t:{brief,view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
+G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,backtest,_t:{brief,enrich,walls,liqSummary,deribit,view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
 if(typeof module!=='undefined')module.exports=G.DeskEngine;
 })(typeof window!=='undefined'?window:globalThis);
