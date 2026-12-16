@@ -211,8 +211,9 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
       <div class="fields" style="margin-top:14px">
         <label>Profit I want ($)<input id="pWant" type="number" step="any" min="1" inputmode="decimal" value="150"></label>
         <label>Money on the trade ($)<input id="pMargin" type="number" step="any" min="1" inputmode="decimal" value="250"></label>
+        <label>Stop gap before liquidation (%)<input id="pGap" type="number" step="0.1" min="0.1" inputmode="decimal" value="0.5"></label>
       </div>
-      <p class="small" style="margin-top:14px">Stops and targets come from real price levels and are never stretched to hit your profit. If your profit needs unsafe leverage, it tells you the realistic profit instead.</p>
+      <p class="small" style="margin-top:14px">The take-profit comes from a real price level on the chart. Leverage is set to reach your profit there, and the stop sits just before your liquidation price, by the gap you choose.</p>
     </div>
     <div>
       <div class="verdict" id="pVerdict"></div>
@@ -602,7 +603,7 @@ function toAlert(r,btc,sess,others,ctx){const p=r.plan||{},f=[];
     sources:`${r.source} (free, live); liquidation clusters estimated`+(ctx&&ctx.news?'; headlines from CryptoCompare':''),entry:p.entry,entry_edge:p.entry_edge,sl:p.sl,tp1:p.tp1,tp2:p.tp2,atr15:r.atr15,upside:r.up,downside:r.dn,derivs:f.join(', '),
     htf:`4H ${v['4h'].bias} (${v['4h'].st.event||'no break'}), 1H ${v['1h'].bias} (${v['1h'].st.event||'no break'})`+(r.dayBias?`, daily ${r.dayBias}`:''),ltf:`15m ${v['15m'].st.event||'no break'}, 5m ${v['5m'].st.event||'no break'}`,
     invalid:r.invalid||'',updated:new Date().toLocaleString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),ts:Date.now(),
-    mgmt:{tp1:`Close ${Math.round(100*(p.share||.5))}% at TP1 and move the stop to breakeven`+(reg==='TRENDING'&&r.setup!=='range'?', trail the rest under 15m swings':''),time:'Close if TP1 is not hit within 12 candles on 15m (3 hours)',exit:`Exit early if BTC closes a 1H candle ${r.side==='short'?'above':'below'} ${sl?Math.round(sl):'its last swing'}, or OI falls while price stalls`},
+    mgmt:{tp1:'Close the whole position at TP',time:'Close if TP is not hit within 12 candles on 15m (3 hours)',exit:`Exit early if BTC closes a 1H candle ${r.side==='short'?'above':'below'} ${sl?Math.round(sl):'its last swing'}, or OI falls while price stalls`},
     plan:r.plan?{size:r.plan.size,leverage:r.plan.leverage,rr:r.plan.rr,rr1:r.plan.rr1,risk:r.plan.risk_used,net1:r.plan.net_tp1,net2:r.plan.net_tp2,liq:r.plan.liq,type:r.plan.type,why1:r.plan.why1,why2:r.plan.why2,fees:r.plan.fees}:null,
     others,live:true}}
 
@@ -707,7 +708,7 @@ function renderAlert(){try{planTrade()}catch(e){}try{renderCoins()}catch(e){}
   $('aRegime').textContent=(a.regime||'')+(a.session?' · '+a.session:'');
   $('aBars').innerHTML=FACT.map(([k,n,m])=>{const v=+(a.breakdown?.[k]??0);return `<div class="bar"><span>${n}</span><i><u style="width:${Math.min(100,v/m*100)}%"></u></i><em>${f2(v,1)}/${m}</em></div>`}).join('');
   const P=a.plan;
-  const rows=[...(P?[['Position',`${usd(+P.size)} at ${f2(+P.leverage,1)}x isolated, ${P.type||''} entry`],['Entry options',a.entry_edge!=null&&a.entry_edge!==a.entry?`Patient ${px(+a.entry)} (zone middle) or quicker ${px(+a.entry_edge)} (zone edge)`:''],['Targets',P.why1?`TP1 at a ${P.why1}, TP2 at a ${P.why2}`:''],['Risk and R:R',`Max loss ${usd(+P.risk)}, R:R 1:${f2(+P.rr)} blended, 1:${f2(+(P.rr1??P.rr))} to TP1, after fees and funding`],['Net at TP1 / TP2',`${usd(+P.net1)} / ${usd(+P.net2)}`],['Est. liquidation',px(+P.liq)]]:[]),['Catalyst',a.catalyst],['In a killzone',a.scoreInSession!=null&&a.scoreInSession>score+.01?`This setup would score ${f2(+a.scoreInSession,1)} during London or New York hours`:''],['Macro',a.macro],['HTF bias',a.htf],['LTF trigger',a.ltf],['Invalidation',a.invalid]].filter(r=>r[1]);
+  const rows=[...(P?[['Position',`${usd(+P.size)} at ${f2(+P.leverage,1)}x isolated, ${P.type||''} entry`],['Entry options',a.entry_edge!=null&&a.entry_edge!==a.entry?`Patient ${px(+a.entry)} (zone middle) or quicker ${px(+a.entry_edge)} (zone edge)`:''],['Target',P.why1?`TP at a ${P.why1}`:''],['Risk and R:R',`Max loss ${usd(+P.risk)}, R:R 1:${f2(+(P.rr1??P.rr))} to TP, after fees and funding`],['Net at TP',usd(+P.net1)],['Est. liquidation',px(+P.liq)]]:[]),['Catalyst',a.catalyst],['In a killzone',a.scoreInSession!=null&&a.scoreInSession>score+.01?`This setup would score ${f2(+a.scoreInSession,1)} during London or New York hours`:''],['Macro',a.macro],['HTF bias',a.htf],['LTF trigger',a.ltf],['Invalidation',a.invalid]].filter(r=>r[1]);
   $('aDl').innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('aDeriv').textContent=a.derivs?'Derivatives: '+a.derivs:'';
   const rk=[{pair:a.pair,score,signal:s,why:'Top pick'},...(Array.isArray(a.others)?a.others:[])];
@@ -716,7 +717,7 @@ function renderAlert(){try{planTrade()}catch(e){}try{renderCoins()}catch(e){}
   $('aChecks').innerHTML=CK.length?CK.map(c=>{const[i,col]=ic[c.status]||ic.warn;return `<div class="ck"><span class="i" style="color:${col}">${i}</span><div><b>${esc(c.name)}</b> <span class="small">${esc(c.detail)}</span></div></div>`}).join(''):'<p class="empty">Run a free live scan to see the checks.</p>';
   renderNews();renderMood();drawChart();
   const m=a.mgmt||{};
-  $('aMgmt').innerHTML=[['At TP1',m.tp1],['Time stop',m.time],['Exit early',m.exit]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')||'<dd class="small">Shown with each scan.</dd>';
+  $('aMgmt').innerHTML=[['At TP',m.tp1],['Time stop',m.time],['Exit early',m.exit]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')||'<dd class="small">Shown with each scan.</dd>';
   drawLadder();
 }
 
@@ -726,7 +727,7 @@ function renderCoins(){const C=Array.isArray(alert.coins)?alert.coins:[];
 function drawLadder(){
   const svg=$('ladder'),W=svg.clientWidth||500,H=Math.max(380,svg.clientHeight||380),a=alert;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  const lv=[['TP2',+a.tp2,'#3ddc97'],['TP1',+a.tp1,'#3ddc97'],['Entry',+a.entry,'#ffffff'],['Stop',+a.sl,'#ff5c7a']].filter(l=>Number.isFinite(l[1])&&l[1]>0);
+  const lv=[['TP',+a.tp1,'#3ddc97'],['Entry',+a.entry,'#ffffff'],['Stop',+a.sl,'#ff5c7a']].filter(l=>Number.isFinite(l[1])&&l[1]>0);
   const cl=[...(a.upside||[]).map(c=>[+c[0],+c[1],'up']),...(a.downside||[]).map(c=>[+c[0],+c[1],'dn'])].filter(c=>Number.isFinite(c[0]));
   const all=[...lv.map(l=>l[1]),...cl.map(c=>c[0])];
   if(!all.length){svg.innerHTML='';return}
@@ -738,7 +739,7 @@ function drawLadder(){
     const out=[];o.forEach(x=>out[x.i]=Math.max(T,x.v));return out};
   let h='';
   const e=+a.entry;
-  if(Number.isFinite(+a.tp2)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.tp2))}" height="${Math.abs(y(e)-y(+a.tp2))}" fill="#3ddc97" opacity=".06"/>`;
+  if(Number.isFinite(+a.tp1)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.tp1))}" height="${Math.abs(y(e)-y(+a.tp1))}" fill="#3ddc97" opacity=".06"/>`;
   if(Number.isFinite(+a.sl)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.sl))}" height="${Math.abs(y(e)-y(+a.sl))}" fill="#ff5c7a" opacity=".09"/>`;
   const cy=cl.map(c=>y(c[0])),cly=spread(cy,17);
   cl.forEach(([p,i,s],k)=>{const w=cw*Math.min(3,Math.max(1,i))/3,yy=cy[k],ly=cly[k];h+=`<rect x="${R-w}" y="${yy-4}" width="${w}" height="8" rx="4" fill="${s==='up'?'#8b7cff':'#5d6478'}" opacity="${.3+.2*Math.min(3,i)}"/><text x="${R-w-8}" y="${ly+4}" fill="${s==='up'?'#a99cff':'#8a90a2'}" font-size="11.5" text-anchor="end">${esc(px(p))}</text>`});
@@ -834,30 +835,29 @@ function planTrade(){
   const ts=todayState();if(ts.locked)return V('Trading locked for today','Circuit breaker: '+ts.why.join(', ')+'.','v-no');
   const score=+a.score||0,g=score>=8.5?'A+':score>=7?'B':'C',E=+a.entry,S=+a.sl,T1=+a.tp1,T2=+a.tp2;
   if(g==='C'||!(E>0&&S>0&&T1>0)||/WAIT|NO TRADE/i.test(a.signal||''))return V(`No trade on ${a.pair||'this coin'} right now`,`Score ${f2(score,1)}/10. ${String(a.catalyst||'No clean setup').replace(/\.?$/,'.')} Waiting is the right call; run a new scan later.`,'v-no');
-  const dir=/short/i.test(a.side||a.signal||'')?-1:1,slP=dir*(E-S)/E,t1=dir*(T1-E)/E,t2=T2>0?dir*(T2-E)/E:0;
-  if(!(slP>0&&t1>0))return V('The scan levels look wrong','Run a fresh scan.','v-wa');
-  const capPct=g==='A+'?.2:.1;
-  const levRisk=capPct/(slP+COST),levLiq=1/(1.5*slP+MMR),safe=Math.max(1,Math.floor(Math.min(levRisk,levLiq)*2)/2);
-  const need=tp=>want/(M*(tp-COST));
-  let tgt=T1,tp=t1,name='TP1',lev,ok=true;
-  if(t1>COST&&need(t1)<=safe){lev=Math.min(safe,Math.ceil(need(t1)*2)/2)}
-  else if(t2>COST&&need(t2)<=safe){tgt=T2;tp=t2;name='TP2';lev=Math.min(safe,Math.ceil(need(t2)*2)/2)}
-  else{ok=false;lev=safe;if(t2>t1){tgt=T2;tp=t2;name='TP2'}}
-  const size=M*lev,loss=size*(slP+COST),prof=size*(tp-COST),liq=E*(1-dir*(1/lev-MMR));
+  const dir=/short/i.test(a.side||a.signal||'')?-1:1,T=T1,tp=dir*(T-E)/E,gap=Math.max(.001,(num('pGap')||.5)/100),S0=S;
+  if(!(tp>COST))return V('The scan levels look wrong','Run a fresh scan.','v-wa');
+  /* stop sits just before liquidation: stop distance = 1/lev - maintenance - gap */
+  const maxLev=Math.max(1,Math.floor(2/(MMR+gap+.0025))/2),need=want/(M*(tp-COST));
+  let lev=Math.max(1,Math.ceil(need*2)/2),ok=true;if(lev>maxLev){lev=maxLev;ok=false}
+  const slP=1/lev-MMR-gap,SL=E*(1-dir*slP),liq=E*(1-dir*(1/lev-MMR));
+  const size=M*lev,loss=size*(slP+COST),prof=size*(tp-COST),tgt=T,name='TP';
   const side=dir>0?'LONG':'SHORT';
-  if(ok)V(`${side} ${a.pair} at ${f2(lev,1)}x`,`Grade ${g} (${f2(score,1)}/10). Aim for ${name} to make about ${usd(prof)}.`+(a.sample?' This is the sample layout; run a scan for a real plan.':''),'v-go');
-  else V(`${usd(want)} needs too much leverage`,`It would need about ${f2(need(tp),1)}x, but the safe limit for this setup is ${f2(safe,1)}x. At ${f2(safe,1)}x you'd make about ${usd(prof)} at ${name}.`,'v-wa');
-  $('pOut').innerHTML=[tile('Entry',px(E),a.plan&&a.plan.type?esc(a.plan.type)+' order':''),tile('Stop-loss',px(S),`${f2(slP*100)}% away`,'var(--dn)'),tile('Take-profit ('+name+')',px(tgt),`${f2(tp*100)}% away`,'var(--up)'),tile('Leverage',f2(lev,1)+'x','isolated'),tile('You lose at stop',usd(-loss),`${f2(loss/M*100,0)}% of your money`,'var(--dn)'),tile('You make at target',usd(prof),'after fees','var(--up)'),tile('Est. liquidation',px(liq),`${f2(Math.abs(E-liq)/E*100)}% away`,'var(--warn)'),tile('Reward to risk','1:'+f2(prof/loss))].join('');
+  if(ok)V(`${side} ${a.pair} at ${f2(lev,1)}x`,`Grade ${g} (${f2(score,1)}/10). Take profit at ${px(T)} to make about ${usd(prof)}.`+(a.sample?' This is the sample layout; run a scan for a real plan.':''),'v-go');
+  else V(`${usd(want)} needs too much leverage`,`It would need about ${f2(need,1)}x, which puts liquidation too close to entry. At ${f2(lev,1)}x you'd make about ${usd(prof)}.`,'v-wa');
+  $('pOut').innerHTML=[tile('Entry',px(E),a.plan&&a.plan.type?esc(a.plan.type)+' order':''),tile('Stop-loss',px(SL),`${f2(slP*100)}% away`,'var(--dn)'),tile('Take-profit',px(T),`${f2(tp*100)}% away`,'var(--up)'),tile('Leverage',f2(lev,1)+'x','isolated'),tile('Est. liquidation',px(liq),`${f2(gap*100,1)}% past your stop`,'var(--warn)'),tile('You lose at stop',usd(-loss),`${f2(loss/M*100,0)}% of your money`,'var(--dn)'),tile('You make at TP',usd(prof),'after fees','var(--up)'),tile('Reward to risk','1:'+f2(prof/loss))].join('');
   const w=[];
-  w.push(g==='A+'?'Score 8.5 or more: you can lose up to 20% of your money on this trade.':'Score 7 to 8.4: loss is capped at 10% of your money. A score of 8.5+ allows 20%.');
-  if(levLiq<levRisk)w.push(`Leverage is limited by liquidation: above ${f2(levLiq,1)}x you could be liquidated before your stop.`);
-  if(prof/loss<2)w.push('Reward is under 2x the risk. The desk rules say skip trades like this.');
-  if(ts.losses>=1)w.push('You already have a loss today. Only take A+ setups at half size.');
+  w.push(`If the stop is hit you lose about ${usd(loss)}, ${f2(loss/M*100,0)}% of your money. A stop this close to liquidation means almost the whole margin is at risk.`);
+  if(+a.atr15>0&&slP*E<+a.atr15)w.push(`The stop is closer than one normal 15-minute move (${px(+a.atr15)}), so ordinary noise could hit it.`);
+  if(Number.isFinite(S0)&&dir*(SL-S0)>0)w.push(`The chart says this setup is wrong below ${px(S0)}. Your stop is ${dir>0?'above':'below'} that, so you could be stopped out even if the setup still works.`);
+  else if(Number.isFinite(S0)&&S0>0)w.push(`The chart says this setup is wrong if price closes ${dir>0?'below':'above'} ${px(S0)}. If that happens, think about closing early instead of waiting for the stop.`);
+  if(prof/loss<1)w.push('You risk more than you can make on this trade.');
+  if(ts.losses>=1)w.push('You already have a loss today. Only take A+ setups.');
   $('pWarn').innerHTML=w.map(x=>`<li>${esc(x)}</li>`).join('');
-  lastPlan={dir,E,S,tgt,M,lev,pair:a.pair};$('pSend').hidden=false;
-  try{renderOdds(dir,E,S,tgt,name,size,want)}catch(e){console.error(e)}
+  lastPlan={dir,E,S:SL,tgt,M,lev,pair:a.pair};$('pSend').hidden=false;
+  try{renderOdds(dir,E,SL,tgt,name,size,want)}catch(e){console.error(e)}
 }
-['pWant','pMargin'].forEach(i=>$(i).addEventListener('input',planTrade));
+['pWant','pMargin','pGap'].forEach(i=>$(i).addEventListener('input',planTrade));
 $('pSend').addEventListener('click',()=>{const p=lastPlan;if(!p)return;setSide(p.dir>0?'long':'short');calcSym=String(p.pair||'').split('/')[0]||'coins';
   $('cEntry').value=p.E;$('cSL').value=p.S;$('cTP1').value=p.tgt;$('cMargin').value=p.M;$('cLev').value=p.lev;calc();document.getElementById('calculator').scrollIntoView({behavior:'smooth'})});
 
@@ -1037,7 +1037,7 @@ function notify(a){try{if(window.Notification&&Notification.permission==='grante
 
 /* ---------- copy plan ---------- */
 $('copyPlan').addEventListener('click',()=>{const a=alert,P=a.plan;
-  copy(P?`${a.signal} ${a.pair} (${f2(+a.score,1)}/10)\nEntry ${px(+a.entry)} ${P.type||''}\nStop ${px(+a.sl)}\nTP1 ${px(+a.tp1)} | TP2 ${px(+a.tp2)}\nSize ${usd(+P.size)} at ${f2(+P.leverage,1)}x isolated, max loss ${usd(+P.risk)}\nInvalid: ${a.invalid||''}`:`${a.signal} ${a.pair||''} (${f2(+a.score||0,1)}/10): ${a.catalyst||''}`)});
+  copy(P?`${a.signal} ${a.pair} (${f2(+a.score,1)}/10)\nEntry ${px(+a.entry)} ${P.type||''}\nStop ${px(+a.sl)}\nTP ${px(+a.tp1)}\nSize ${usd(+P.size)} at ${f2(+P.leverage,1)}x isolated, max loss ${usd(+P.risk)}\nInvalid: ${a.invalid||''}`:`${a.signal} ${a.pair||''} (${f2(+a.score||0,1)}/10): ${a.catalyst||''}`)});
 
 /* ---------- journal export / import ---------- */
 $('jExport').addEventListener('click',()=>{const txt=JSON.stringify({journal,scans},null,1);

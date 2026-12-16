@@ -314,7 +314,7 @@ function toAlert(r,btc,sess,others,ctx){const p=r.plan||{},f=[];
     sources:`${r.source} (free, live); liquidation clusters estimated`+(ctx&&ctx.news?'; headlines from CryptoCompare':''),entry:p.entry,entry_edge:p.entry_edge,sl:p.sl,tp1:p.tp1,tp2:p.tp2,atr15:r.atr15,upside:r.up,downside:r.dn,derivs:f.join(', '),
     htf:`4H ${v['4h'].bias} (${v['4h'].st.event||'no break'}), 1H ${v['1h'].bias} (${v['1h'].st.event||'no break'})`+(r.dayBias?`, daily ${r.dayBias}`:''),ltf:`15m ${v['15m'].st.event||'no break'}, 5m ${v['5m'].st.event||'no break'}`,
     invalid:r.invalid||'',updated:new Date().toLocaleString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),ts:Date.now(),
-    mgmt:{tp1:`Close ${Math.round(100*(p.share||.5))}% at TP1 and move the stop to breakeven`+(reg==='TRENDING'&&r.setup!=='range'?', trail the rest under 15m swings':''),time:'Close if TP1 is not hit within 12 candles on 15m (3 hours)',exit:`Exit early if BTC closes a 1H candle ${r.side==='short'?'above':'below'} ${sl?Math.round(sl):'its last swing'}, or OI falls while price stalls`},
+    mgmt:{tp1:'Close the whole position at TP',time:'Close if TP is not hit within 12 candles on 15m (3 hours)',exit:`Exit early if BTC closes a 1H candle ${r.side==='short'?'above':'below'} ${sl?Math.round(sl):'its last swing'}, or OI falls while price stalls`},
     plan:r.plan?{size:r.plan.size,leverage:r.plan.leverage,rr:r.plan.rr,rr1:r.plan.rr1,risk:r.plan.risk_used,net1:r.plan.net_tp1,net2:r.plan.net_tp2,liq:r.plan.liq,type:r.plan.type,why1:r.plan.why1,why2:r.plan.why2,fees:r.plan.fees}:null,
     others,live:true}}
 
