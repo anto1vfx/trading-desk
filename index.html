@@ -102,7 +102,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding
 .toast.on{opacity:1}
 .scanbox{margin-bottom:26px;display:grid;gap:10px}
 .scanrow{display:flex;gap:10px;flex-wrap:wrap}.scanrow input{flex:1 1 220px;font-size:18px;text-transform:uppercase}
-.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button.on{background:var(--rose);color:#1a0f1f;border-color:var(--rose)}#chart.drag{cursor:ns-resize}.chips button{min-height:36px;padding:0 12px;font-size:14px;background:var(--bg3);border-color:var(--line);color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button.on{background:var(--rose);color:#1a0f1f;border-color:var(--rose)}.chips button{min-height:36px;padding:0 12px;font-size:14px;background:var(--bg3);border-color:var(--line);color:var(--mute)}
 .prog{height:8px;border-radius:4px;background:var(--bg3);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--rose);transition:width .6s}
 button:disabled{opacity:.55;cursor:wait}
 footer{padding:30px 0;color:var(--mute);font-size:13px}
@@ -112,7 +112,7 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<nav><div class="wrap"><b>Trading desk</b><a href="#alert">Live alert</a><a href="#calculator">Risk calculator</a><a href="#journal">Journal</a></div></nav>
+<nav><div class="wrap"><b>Trading desk</b><a href="#alert">Live alert</a><a href="#calculator">Liquidation calculator</a><a href="#journal">Journal</a></div></nav>
 
 <section id="alert"><div class="wrap">
   <form class="card scanbox" id="scanForm">
@@ -150,7 +150,7 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
     <div class="card"><h3>Watchlist ranking</h3><div id="aRank"></div></div>
     <div class="card"><h3>Trade management</h3><dl id="aMgmt" style="margin-top:0"></dl></div>
   </div>
-  <div class="card" style="margin-top:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">Chart <span class="small" id="chSrc"></span></h3><div class="chips" id="tfs" role="group" aria-label="Timeframe"></div></div><div id="chart" style="height:380px;touch-action:pan-y"></div><p class="small" id="chNote" style="margin-top:8px">Run a free live scan to draw the candles with your entry, stop and targets.</p></div>
+  <div class="card" style="margin-top:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">Chart <span class="small" id="chSrc"></span></h3><div class="chips" id="tfs" role="group" aria-label="Timeframe"></div></div><div id="chart" style="height:380px"></div><p class="small" id="chNote" style="margin-top:8px">Run a free live scan to draw the candles.</p></div>
   <div class="cols2">
     <div class="card"><h3>Market mood</h3><div id="aMood"><p class="empty">Shown after a free live scan.</p></div></div>
     <div class="card"><h3>Headlines</h3><div id="aHead"><p class="empty">Shown after a free live scan.</p></div></div>
@@ -162,42 +162,24 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
 </div></section>
 
 <section id="calculator"><div class="wrap">
-  <h2>Risk calculator</h2>
-  <p class="lede">Put in your entry, stop and targets, or drag the lines on the chart. It tells you how big to go, the leverage, and what you make or lose.</p>
+  <h2>Liquidation calculator</h2>
+  <p class="lede">Type your numbers. It shows your liquidation price and what you make or lose at your stop and take-profit.</p>
   <div class="calc">
     <div class="card">
+      <div class="seg" id="cSideSeg" role="group" aria-label="Side" style="margin-bottom:16px"><button type="button" data-s="long" class="on">Long</button><button type="button" data-s="short">Short</button></div>
+      <input type="hidden" id="cSide" value="long">
       <div class="fields">
-        <label>Pair<input id="cPair" value="SOL/USDT"></label>
-        <label>Side<select id="cSide"><option value="long">Long</option><option value="short">Short</option></select></label>
-        <label>Entry<input id="cEntry" type="number" step="any" inputmode="decimal" value="182.40"></label>
-        <label>Stop-loss<input id="cSL" type="number" step="any" inputmode="decimal" value="179.60"></label>
-        <label>TP1<input id="cTP1" type="number" step="any" inputmode="decimal" value="187.90"></label>
-        <label>TP2<input id="cTP2" type="number" step="any" inputmode="decimal" value="192.50"></label>
+        <label>Entry price ($)<input id="cEntry" type="number" step="any" inputmode="decimal" placeholder="e.g. 182.40"></label>
+        <label>Margin ($)<input id="cMargin" type="number" step="any" inputmode="decimal" value="250"></label>
+        <label>Leverage (x)<input id="cLev" type="number" step="any" min="1" inputmode="decimal" value="10"></label>
+        <label>Stop-loss price ($)<input id="cSL" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
+        <label>Take-profit price ($)<input id="cTP1" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
       </div>
-      <details style="margin-top:18px"><summary style="cursor:pointer;color:var(--rose);font-weight:600">More settings <span class="small" id="sTotal"></span></summary>
-        <div class="fields" style="margin-top:14px">
-          <label>Regime<select id="cRegime"><option value="trend">Trending</option><option value="range">Ranging</option><option value="hv">High-vol / news</option></select></label>
-          <label>15m ATR (price)<input id="cATR" type="number" step="any" inputmode="decimal" value="1.9"></label>
-          <label>Close at TP1 (%)<input id="cShare" type="number" min="0" max="100" value="50"></label>
-          <label>Margin ($)<input id="cMargin" type="number" step="any" value="250"></label>
-          <label>Max risk ($)<input id="cRisk" type="number" step="any" value="50"></label>
-          <label>Fees round trip (%)<input id="cFee" type="number" step="any" value="0.10"></label>
-          <label>Slippage buffer (%)<input id="cSlip" type="number" step="any" value="0.05"></label>
-        </div>
-        <h3 style="margin-top:18px">Setup score</h3>
-        <p class="small">Filled in from the scan when you press Send levels to calculator. The score sets full or half risk.</p>
-        <div class="sliders" id="sliders"></div>
-      </details>
     </div>
     <div>
-      <div class="verdict" id="verdict"></div>
       <div class="out" id="out"></div>
       <ul class="warns" id="warns"></ul>
-      <details class="card" style="margin-top:16px"><summary style="cursor:pointer;color:var(--rose);font-weight:600">Full breakdown</summary>
-        <div class="out" id="out2" style="margin-top:12px"></div>
-        <div id="rrbar" style="margin-top:14px"></div>
-        <p class="small" style="margin-top:10px">Liquidation price is an estimate for isolated margin. Check your exchange's number before entering.</p>
-      </details>
+      <p class="small" style="margin-top:10px">Estimate for isolated margin with 0.5% maintenance margin. Profit and loss include about 0.10% fees. Your exchange's liquidation price can differ a little, so check it before you enter.</p>
     </div>
   </div>
 </div></section>
@@ -673,7 +655,6 @@ function drawLadder(){
 const ladderRO=new ResizeObserver(drawLadder);ladderRO.observe($('ladder'));
 
 /* ---------- calculator ---------- */
-$('sliders').innerHTML=FACT.map(([k,n,m])=>`<div class="sl"><label for="s_${k}" style="color:var(--ink)">${n}</label><input type="range" id="s_${k}" min="0" max="${m}" step="0.5" value="${SAMPLE.breakdown[k]>=m?m:Math.round(SAMPLE.breakdown[k]*2)/2}"><output id="o_${k}"></output></div>`).join('');
 const num=i=>parseFloat($(i).value);
 let journal=[];
 
@@ -691,56 +672,35 @@ function todayState(){
   return{n:t.length,pnl,streak,losses,week,rolling,r5,open:openPos,why,locked:why.length>0};
 }
 
+let calcSym='coins';
 function calc(){
-  let score=0;FACT.forEach(([k,,m])=>{const v=num('s_'+k);score+=v;$('o_'+k).textContent=f2(v,1)});
-  const g=gradeOf(score);$('sTotal').textContent=`${f2(score,1)}/10 · grade ${g}`;
-  const side=$('cSide').value,E=num('cEntry'),S=num('cSL'),T1=num('cTP1'),T2=num('cTP2'),atr=num('cATR'),M=num('cMargin'),MR=num('cRisk'),fee=num('cFee')/100,slip=num('cSlip')/100,share=Math.min(1,Math.max(0,num('cShare')/100)),reg=$('cRegime').value;
-  const dir=side==='long'?1:-1,ts=todayState(),warn=[];
-  let V,cls,why='';
-  const slP=(E-S)*dir/E,t1P=(T1-E)*dir/E,t2P=(T2-E)*dir/E;
-  const bad=!(E>0)||!(slP>0)||!(t1P>0)||!(t2P>=t1P);
-  let mult=g==='A+'?1:g==='B'?.5:0;
-  if(reg==='hv')mult*=.5;
-  if(ts.losses>=1&&g==='A+')mult=Math.min(mult,.5);
-  const risk=MR*(mult>0?mult:1),cost=slP+fee+slip;
-  let size=risk/cost,lev=size/M;
-  const maxLoss=size*cost,fees=size*(fee+slip);
-  const liq=lev>1?E*(1-dir*(1/lev-.005)):NaN,liqD=Number.isFinite(liq)?Math.abs(E-liq):Infinity,slD=Math.abs(E-S);
-  const n1=size*t1P-fees,n2=size*t2P-fees,blend=size*(share*t1P+(1-share)*t2P)-fees,rr=blend/maxLoss;
-  if(ts.locked){V='CIRCUIT BREAKER TRIGGERED — TRADING LOCKED FOR TODAY';cls='v-no';why=`${ts.n} trades today, P&L ${usd(ts.pnl)}, ${ts.streak} losses in a row.`}
-  else if(bad){V='Check the levels';cls='v-wa';why='For a '+side+', the stop must be on the losing side of entry and TP2 at or beyond TP1.'}
-  else if(g==='C'){V='WAIT — NO SETUP';cls='v-wa';why=`Setup score ${f2(score,1)} is below 7.0 (see More settings). Numbers below are at full risk, for reference only.`}
-  else if(ts.losses>=1&&g!=='A+'){V='WAIT — A+ ONLY AFTER A LOSS';cls='v-wa';why='You have a loss today, so only A+ setups at half risk.'}
-  else if(rr<2){V='NO TRADE — POOR R:R';cls='v-no';why=`R:R after fees is 1:${f2(rr)}. The minimum is 1:2.`}
-  else{V=(side==='long'?'STRONG LONG':'STRONG SHORT')+' — '+(mult>=1?'full risk':'half risk');cls='v-go';why=`Grade ${g}, R:R 1:${f2(rr)} after fees.`}
-  if(lev>50)warn.push(`${f2(lev,0)}x is very high. Check your exchange allows it for this coin; many cap alts at 20x to 75x.`);
-  if(Number.isFinite(atr)&&atr>0&&slD<atr)warn.push(`Stop is ${f2(slD,3)} from entry, tighter than one 15m ATR (${f2(atr,3)}). Widen it or skip.`);
-  if(liqD<1.5*slD){const ml=1/(1.5*slP+.005);warn.push(`HIGH LIQUIDATION RISK: liquidation is less than 1.5x the stop distance. Keep leverage under ${f2(ml,1)}x.`)}
-  if(!bad&&mult>0&&n2<150)warn.push(`Net at TP2 is ${usd(n2)}, under the $150 target. That's fine; don't widen size to chase it.`);
-  if(reg==='range'&&share<.7)warn.push('Ranging regime: the rules take 70% at TP1.');
-  if(reg==='hv')warn.push('High-vol regime: risk halved. Consider waiting.');
-  $('verdict').className='verdict '+cls;$('verdict').innerHTML=esc(V)+`<small>${esc(why)}</small>`;
-  const show=!bad;
-  const cells=[['Position size',show?usd(size):'–'],['Leverage',show?f2(lev,1)+'x':'–'],['You lose at stop',show?usd(maxLoss):'–'],['You make at TP1 / TP2',show?usd(n1)+' / '+usd(n2):'–']];
-  const cells2=[['Risk used',show?(mult>0?Math.round(mult*100)+'% of max risk':'Reference only'):'–'],['Est. liquidation',show?(Number.isFinite(liq)?px(liq):'none at ≤1x'):'–'],['Stop distance',bad?'–':f2(slP*100)+'%'],['Fees + slippage',show?usd(fees):'–'],['R:R after fees',bad?'–':'1:'+f2(rr)],['Margin used',show?usd(+M):'–']];
-  const tile=([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`;
-  $('out').innerHTML=cells.map(tile).join('');$('out2').innerHTML=cells2.map(tile).join('');
-  $('warns').innerHTML=warn.map(w=>`<li>${esc(w)}</li>`).join('');
-  // horizontal risk/reward bar
-  if(!bad){const tot=slP+t2P,ps=slP/tot*100,p1=(t1P)/tot*100;
-    $('rrbar').innerHTML=`<div style="display:flex;height:22px;border-radius:11px;overflow:hidden"><div style="width:${ps}%;background:var(--dn)"></div><div style="width:${p1}%;background:var(--up);opacity:.6"></div><div style="flex:1;background:var(--up)"></div></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px;gap:8px;flex-wrap:wrap"><span>Stop ${px(S)} (−${f2(slP*100)}%)</span><span>Entry ${px(E)}</span><span>TP1 +${f2(t1P*100)}%</span><span>TP2 ${px(T2)} (+${f2(t2P*100)}%)</span></div>`}
-  else $('rrbar').innerHTML='<p class="empty">Enter valid levels to see the trade.</p>';
+  const side=$('cSide').value,dir=side==='long'?1:-1,E=num('cEntry'),M=num('cMargin'),L=num('cLev'),S=num('cSL'),T=num('cTP1'),FEE=.001,MMR=.005;
+  const sym=calcSym;
+  const tile=(k,v,sub,col)=>`<div><span>${k}</span><b${col?` style="color:${col}"`:''}>${v}</b>${sub?`<span>${sub}</span>`:''}</div>`;
+  const warn=[];
+  if(!(E>0)||!(M>0)||!(L>=1)){$('out').innerHTML='<p class="empty">Enter an entry price, margin and leverage.</p>';$('warns').innerHTML='';return}
+  const size=M*L,qty=size/E,liq=E*(1-dir*(1/L-MMR)),liqPct=Math.abs(E-liq)/E*100;
+  const pnl=p=>dir*(p-E)*qty-size*FEE;
+  const cells=[tile('Est. liquidation price',px(liq),`${f2(liqPct)}% ${dir>0?'below':'above'} entry`,'var(--warn)'),tile('Position size',usd(size),`${f2(qty,qty>=100?0:qty>=1?3:6)} ${esc(sym)}`)];
+  if(S>0){const l=pnl(S),bad=dir*(S-E)>=0;
+    cells.push(tile('At stop-loss '+px(S),bad?'–':usd(l),bad?'Stop must be '+(dir>0?'below':'above')+' entry':`${f2(Math.abs(S-E)/E*100)}% move · ${f2(l/M*100,0)}% of margin`,'var(--dn)'));
+    if(!bad&&dir*(S-liq)<=0)warn.push(`You get liquidated at ${px(liq)} before your stop at ${px(S)}. Lower the leverage or move the stop closer.`);
+    else if(!bad&&Math.abs(E-liq)<1.5*Math.abs(E-S))warn.push(`Liquidation is close to your stop. Keep leverage under ${f2(1/(1.5*Math.abs(E-S)/E+MMR),1)}x for a safe gap.`)}
+  if(T>0){const p=pnl(T),bad=dir*(T-E)<=0;
+    cells.push(tile('At take-profit '+px(T),bad?'–':usd(p),bad?'Take-profit must be '+(dir>0?'above':'below')+' entry':`${f2(Math.abs(T-E)/E*100)}% move · ${f2(p/M*100,0)}% of margin`,'var(--up)'))}
+  if(S>0&&T>0&&dir*(S-E)<0&&dir*(T-E)>0)cells.push(tile('Reward to risk','1:'+f2(pnl(T)/Math.abs(pnl(S)))));
+  if(L>50)warn.push(`${f2(L,0)}x is very high. Many exchanges cap altcoins at 20x to 75x.`);
+  $('out').innerHTML=cells.join('');$('warns').innerHTML=warn.map(w=>`<li>${esc(w)}</li>`).join('');
 }
-document.querySelectorAll('#calculator input,#calculator select').forEach(e=>e.addEventListener('input',calc));
-$('cRegime').addEventListener('change',()=>{if($('cRegime').value==='range'&&num('cShare')<70){$('cShare').value=70}calc()});
+document.querySelectorAll('#calculator input').forEach(e=>e.addEventListener('input',calc));
+$('cSideSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('cSide').value=b.dataset.s;$('cSideSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));calc()});
+function setSide(s){$('cSide').value=s;$('cSideSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.s===s))}
 
 $('loadCalc').addEventListener('click',()=>{
   const a=alert;
-  if(a.pair)$('cPair').value=a.pair;
-  $('cSide').value=/short/i.test(a.side||a.signal||'')?'short':'long';
-  [['cEntry','entry'],['cSL','sl'],['cTP1','tp1'],['cTP2','tp2'],['cATR','atr15']].forEach(([i,k])=>{if(a[k]!=null)$(i).value=a[k]});
-  const r=String(a.regime||'').toLowerCase();$('cRegime').value=r.startsWith('rang')?'range':/vol|news/.test(r)?'hv':'trend';
-  FACT.forEach(([k,,m])=>{if(a.breakdown?.[k]!=null)$('s_'+k).value=Math.min(m,Math.round(a.breakdown[k]*2)/2)});
+  setSide(/short/i.test(a.side||a.signal||'')?'short':'long');if(a.pair)calcSym=String(a.pair).split('/')[0];
+  [['cEntry','entry'],['cSL','sl'],['cTP1','tp1']].forEach(([i,k])=>{if(a[k]!=null)$(i).value=a[k]});
+  if(a.plan&&+a.plan.leverage>0)$('cLev').value=+(+a.plan.leverage).toFixed(1);
   calc();document.getElementById('calculator').scrollIntoView({behavior:'smooth'});
 });
 
@@ -931,7 +891,7 @@ function renderMood(){const a=alert,m=a.mood;if(!m){return}
     m.trending&&m.trending.length?`<p class="small" style="margin:8px 0 0">Trending on CoinGecko: ${m.trending.map(esc).join(', ')}</p>`:''].join('')||'<p class="empty">Mood sources did not answer.</p>';
   const N=Array.isArray(a.news)?a.news:[];
   $('aHead').innerHTML=N.length?N.map(n=>`<div class="ck"><span class="i" style="color:${n.risky?'var(--dn)':'var(--mute)'}">${n.risky?'!':'•'}</span><div>${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="small">${esc(n.src)} · ${esc(new Date(+n.t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</span></div></div>`).join(''):'<p class="empty">No recent headlines for this coin.</p>'}
-var chart=null,cser=null,clines=[],dlines={},tf='15m',lv={},lvKey='',cCache={},drag=null;
+var chart=null,cser=null,clines=[],tf='15m',cCache={};
 var TFS=[['5m','5m'],['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']];
 $('tfs').innerHTML=TFS.map(([k,n])=>`<button type="button" data-tf="${k}" class="${k===tf?'on':''}" aria-pressed="${k===tf}">${n}</button>`).join('');
 $('tfs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;$('tfs').querySelectorAll('button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});drawChart()});
@@ -943,43 +903,21 @@ async function getCandles(a){
   if(!window.DeskEngine||window.claude||!sym)return null;
   for(const s of DeskEngine.SOURCES){try{const d=await s.candles(sym,tf,300);if(d&&d.length){const r=d.map(x=>[x.t,x.o,x.h,x.l,x.c]);cCache[k]={t:Date.now(),d:r};return r}}catch(e){}}
   return null}
-var DRAG=[['entry','Entry','#ffffff'],['sl','Stop','#ff5d73'],['tp1','TP1','#7fe3c4'],['tp2','TP2','#7fe3c4']];
+var DRAG=[];
 var drawN=0;
 async function drawChart(){const a=alert,el=$('chart');if(!DRAG||!el||!window.LightweightCharts)return;
-  const key=(a.pair||'')+'|'+(a.updated||'')+'|'+(a.entry||'');
-  if(key!==lvKey){lvKey=key;lv={};DRAG.forEach(([k])=>{if(Number.isFinite(+a[k])&&+a[k]>0)lv[k]=+a[k]})}
   const n=++drawN;const C=await getCandles(a);if(n!==drawN)return;
-  if(!C||!C.length){$('chNote').textContent=a.pair&&tf!=='15m'?'Other timeframes load on the hosted site, not inside Claude.':'Run a free live scan to draw the candles with your entry, stop and targets.';if(!Array.isArray(a.candles)||!a.candles.length)return}
+  if(!C||!C.length){$('chNote').textContent=a.pair&&tf!=='15m'?'Other timeframes load on the hosted site, not inside Claude.':'Run a free live scan to draw the candles.';return}
   if(!chart){chart=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{color:'transparent'},textColor:'#c9bcd3'},grid:{vertLines:{color:'#2e1c37'},horzLines:{color:'#2e1c37'}},timeScale:{timeVisible:true,borderColor:'#3d2a48'},rightPriceScale:{borderColor:'#3d2a48'}});
-    cser=chart.addCandlestickSeries({upColor:'#7fe3c4',downColor:'#ff5d73',borderVisible:false,wickUpColor:'#7fe3c4',wickDownColor:'#ff5d73'});initDrag(el)}
-  let starter=false;if(C&&C.length&&!(lv.entry>0)&&!a.sample){const E=+C.at(-1)[4],d=(+a.atr15>0?1.5*+a.atr15:E*.01),dir=/short/i.test(a.side||'')?-1:1;lv={entry:E,sl:E-dir*d,tp1:E+dir*2*d,tp2:E+dir*3*d};starter=true}
-  if(C&&C.length)cser.setData(C.map(c=>({time:Math.floor(c[0]/1000),open:+c[1],high:+c[2],low:+c[3],close:+c[4]})));
-  clines.forEach(l=>cser.removePriceLine(l));clines=[];dlines={};
-  const L=(p,t,c,st=0)=>{if(Number.isFinite(+p)&&+p>0){const l=cser.createPriceLine({price:+p,color:c,lineWidth:st?1:2,lineStyle:st,axisLabelVisible:true,title:t});clines.push(l);return l}};
-  DRAG.forEach(([k,t,c])=>{const l=L(lv[k],t,c);if(l)dlines[k]=l});
-  (a.upside||[]).forEach(z=>L(z[0],'liq','#ff8fa3',2));(a.downside||[]).forEach(z=>L(z[0],'liq','#8f7aa8',2));
+    cser=chart.addCandlestickSeries({upColor:'#7fe3c4',downColor:'#ff5d73',borderVisible:false,wickUpColor:'#7fe3c4',wickDownColor:'#ff5d73'})}
+  cser.setData(C.map(c=>({time:Math.floor(c[0]/1000),open:+c[1],high:+c[2],low:+c[3],close:+c[4]})));
+  clines.forEach(l=>cser.removePriceLine(l));clines=[];
+  const L=(p,c)=>{if(Number.isFinite(+p)&&+p>0)clines.push(cser.createPriceLine({price:+p,color:c,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'liq'}))};
+  (a.upside||[]).forEach(z=>L(z[0],'#ff8fa3'));(a.downside||[]).forEach(z=>L(z[0],'#8f7aa8'));
   chart.timeScale().fitContent();
   const tn=(TFS.find(x=>x[0]===tf)||[0,tf])[1];
   $('chSrc').textContent=a.pair?'· '+a.pair+' · '+tn:'';
-  $('chNote').textContent=(lv.starter||starter?'No setup from the scan, so these are starter lines at the current price. ':'')+'Drag the Entry, Stop, TP1 or TP2 line to move it. The risk calculator updates to match. Dashed lines are estimated liquidation clusters.';if(starter)lv.starter=true}
-function nearLine(y){let best=null,bd=9;for(const[k,l]of Object.entries(dlines)){const c=cser.priceToCoordinate(l.options().price);if(c!=null&&Math.abs(c-y)<bd){bd=Math.abs(c-y);best=k}}return best}
-function initDrag(el){
-  const yOf=e=>e.clientY-el.getBoundingClientRect().top;
-  el.addEventListener('pointerdown',e=>{if(!cser)return;const k=nearLine(yOf(e));if(!k)return;
-    e.preventDefault();e.stopPropagation();drag={k,id:e.pointerId};try{el.setPointerCapture(e.pointerId)}catch(x){}
-    chart.applyOptions({handleScroll:false,handleScale:false});el.classList.add('drag')},true);
-  el.addEventListener('pointermove',e=>{if(!cser)return;const y=yOf(e);
-    if(!drag){el.classList.toggle('drag',!!nearLine(y));return}
-    e.preventDefault();e.stopPropagation();const p=cser.coordinateToPrice(y);if(p!=null&&p>0){dlines[drag.k].applyOptions({price:p});lv[drag.k]=p}},true);
-  const end=e=>{if(!drag)return;e.stopPropagation();const k=drag.k;drag=null;try{el.releasePointerCapture(e.pointerId)}catch(x){}
-    chart.applyOptions({handleScroll:true,handleScale:true});el.classList.remove('drag');toCalc(k)};
-  el.addEventListener('pointerup',end,true);el.addEventListener('pointercancel',end,true)}
-function toCalc(k){const a=alert;if(a.pair)$('cPair').value=a.pair;
-  $('cSide').value=lv.sl>0&&lv.entry>0?(lv.sl<lv.entry?'long':'short'):/short/i.test(a.side||a.signal||'')?'short':'long';
-  [['cEntry','entry'],['cSL','sl'],['cTP1','tp1'],['cTP2','tp2']].forEach(([i,kk])=>{if(lv[kk]!=null)$(i).value=+lv[kk].toPrecision(6)});
-  if(a.breakdown&&!a.sample)FACT.forEach(([f,,m])=>{if(a.breakdown[f]!=null)$('s_'+f).value=Math.min(m,Math.round(a.breakdown[f]*2)/2)});
-  if(a.atr15!=null)$('cATR').value=a.atr15;
-  calc();const n={entry:'Entry',sl:'Stop',tp1:'TP1',tp2:'TP2'}[k];toast(n+' moved to '+px(lv[k])+'. Calculator updated.')}
+  $('chNote').textContent='Dashed lines are estimated liquidation clusters.'}
 drawChart();
 
 if(inClaude)$('freeBtn').title='Works in your downloaded copy of this page';
