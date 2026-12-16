@@ -145,6 +145,7 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
 @keyframes shimmer{to{background-position:-200% 0}}
 ::selection{background:rgba(139,124,255,.35)}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.reveal{opacity:1;transform:none}*{animation:none!important}}
+.coins{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.coin{background:rgba(255,255,255,.025);border:1px solid var(--edge);border-radius:16px;padding:16px}.coin header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.coin header b{font-size:17px;letter-spacing:-.02em;margin-right:auto}.coin p{margin:0;color:#cfd3dc;font-size:14.5px;line-height:1.6}
 .plan-hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -188,6 +189,7 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
     <div class="card"><h3>Watchlist ranking</h3><div id="aRank"></div></div>
     <div class="card"><h3>Trade management</h3><dl id="aMgmt" style="margin-top:0"></dl></div>
   </div>
+  <div class="card" style="margin-top:22px"><h3>Coin by coin</h3><div id="aCoins" class="coins"></div></div>
   <div class="card" style="margin-top:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">Chart <span class="small" id="chSrc"></span></h3><div class="chips" id="tfs" role="group" aria-label="Timeframe"></div></div><div id="chart" style="height:380px"></div><p class="small" id="chNote" style="margin-top:8px">Run a free live scan to draw the candles.</p></div>
   <div class="cols2">
     <div class="card"><h3>Market mood</h3><div id="aMood"><p class="empty">Shown after a free live scan.</p></div></div>
@@ -602,6 +604,28 @@ function toAlert(r,btc,sess,others,ctx){const p=r.plan||{},f=[];
     plan:r.plan?{size:r.plan.size,leverage:r.plan.leverage,rr:r.plan.rr,rr1:r.plan.rr1,risk:r.plan.risk_used,net1:r.plan.net_tp1,net2:r.plan.net_tp2,liq:r.plan.liq,type:r.plan.type,why1:r.plan.why1,why2:r.plan.why2,fees:r.plan.fees}:null,
     others,live:true}}
 
+
+/* ---- plain-English summary per coin ---- */
+function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']?.bias,p=r.price,F=x=>x==null||!isFinite(x)?'?':'$'+(+x).toLocaleString('en-US',{maximumFractionDigits:x>=1000?1:x>=10?2:x>=1?3:5});
+  const dir=b4==='up'&&b1==='up'?'up':b4==='down'&&b1==='down'?'down':(b4==='up'||b1==='up')&&!(b4==='down'||b1==='down')?'leaning up':(b4==='down'||b1==='down')&&!(b4==='up'||b1==='up')?'leaning down':'sideways';
+  const word={up:'trending up',down:'trending down','leaning up':'leaning up','leaning down':'leaning down',sideways:'moving sideways with no clear direction'}[dir];
+  const tfw=b=>b==='up'?'up':b==='down'?'down':'mixed';
+  const s=[`${r.sym} is ${word}. The 4-hour trend is ${tfw(b4)}, the 1-hour is ${tfw(b1)} and the 15-minute is ${tfw(b15)}.`];
+  const lo=v['1h']?.st?.last_low,hi=v['1h']?.st?.last_high;
+  if(p)s.push(`Price is ${F(p)}`+(lo&&lo<p?`, with support near ${F(lo)}`:'')+(hi&&hi>p?`${lo&&lo<p?' and':', with'} resistance near ${F(hi)}`:'')+'.');
+  if(r.range&&r.range.hi>r.range.lo)s.push(`Over the last two days it has ranged between ${F(r.range.lo)} and ${F(r.range.hi)}, and it is in the ${r.range.pos<.33?'lower':r.range.pos>.66?'upper':'middle'} part of that range.`);
+  const rs=v['1h']?.rsi;if(rs!=null)s.push(rs>=70?`The 1-hour RSI is ${rs.toFixed(0)}, so it is stretched and could pull back.`:rs<=30?`The 1-hour RSI is ${rs.toFixed(0)}, so it is oversold and could bounce.`:`The 1-hour RSI is ${rs.toFixed(0)}, neither overbought nor oversold.`);
+  const fl=[];if(r.oi4!=null)fl.push(`open interest is ${r.oi4>=0?'up':'down'} ${Math.abs(r.oi4).toFixed(1)}% over 4 hours`);
+  if(r.f8!=null)fl.push(Math.abs(r.f8)>.0005?`funding is high (${(r.f8*100).toFixed(3)}%), so ${r.f8>0?'longs':'shorts'} are crowded`:'funding is normal');
+  if(r.fc)fl.push(`futures buying is ${r.fc.rising?'rising':'falling'}`);
+  if(fl.length)s.push(fl.join(', ').replace(/^./,c=>c.toUpperCase())+'.');
+  if(dir.includes('up')&&lo&&lo<p)s.push(`The upward view is wrong if a 1-hour candle closes below ${F(lo)}.`);
+  else if(dir.includes('down')&&hi&&hi>p)s.push(`The downward view is wrong if a 1-hour candle closes above ${F(hi)}.`);
+  else if(lo&&hi&&lo<p&&hi>p)s.push(`A 1-hour close above ${F(hi)} or below ${F(lo)} would show the next direction.`);
+  else if(lo&&lo<p)s.push(`A 1-hour close below ${F(lo)} would turn it weaker.`);
+  else if(hi&&hi>p)s.push(`A 1-hour close above ${F(hi)} would turn it stronger.`);
+  s.push(r.signal&&r.signal.startsWith('STRONG')?`The scanner sees a ${r.side} setup scoring ${(+r.score).toFixed(1)}/10.`:`No trade setup right now (score ${(+r.score||0).toFixed(1)}/10).`);
+  return{pair:r.pair,dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' ')}}
 async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=opt.sources||SOURCES;
   const list=[...new Set(['BTC',...coins])];const loaded={};let done=0;
   prog('Fetching '+list.length+' coins on 4 timeframes',5);
@@ -628,6 +652,7 @@ async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=op
   const al=toAlert(top,btc,sess,others,ctx);al.checks=top.checks;al.events=mac.next.map(e=>({name:e.name,when:ukTime(e.t),t:e.t}));al.calRange=mac.range;
   al.macro=`BTC 4H ${btc.bias4h}, 1H ${btc.bias1h}, ATR ${btc.atr_pct}%, ADX ${btc.adx}. `+(ctx&&ctx.usdtD!=null?`USDT.D ${ctx.usdtD.toFixed(2)}%, market cap ${ctx.mcap24>=0?'+':''}${ctx.mcap24.toFixed(1)}% 24h. `:'USDT.D unavailable. ')+(mac.block?`${mac.block.name} ${ukTime(mac.block.t)}: NO NEW TRADES`:mac.soon?`Next: ${mac.soon.name} ${ukTime(mac.soon.t)}`:'No major US release in 12h');
   if(ctx){al.mood={fng:ctx.fng||null,trending:ctx.trending||[],usdtD:ctx.usdtD??null,mcap24:ctx.mcap24??null};const cn=coinNews(ctx,top.sym);al.news=(cn?cn.latest:[]).concat(marketRisky(ctx)).slice(0,5).map(n=>({title:n.title,url:/^https:\/\//.test(n.url)?n.url:'',src:n.src,t:n.t,risky:RISKY.test(n.title)}))}
+  al.coins=res.map(x=>{try{return brief(x)}catch(_){return{pair:x.pair,dir:'sideways',score:+x.score||0,signal:x.signal,text:''}}}).concat(failed.map(s=>({pair:s+'/USDT',dir:'none',score:0,signal:'NO DATA',text:'Not found on Binance, Bybit or OKX futures.'})));
   al.candles=loaded[top.sym].c['15m'].slice(-120).map(x=>[x.t,x.o,x.h,x.l,x.c]);al.source=top.source;
   return{alert:al,results:res,btc,ctx}}
 
@@ -644,7 +669,7 @@ async function outcome(rec,sources=SOURCES){if(!rec.entry||!rec.sl||!rec.tp1)ret
     if(x.t-(fillT||rec.ts)>3*36e5)return{status:'time stop',t:x.t}}
   return{status:'pending'}}
 
-G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,_t:{view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
+G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,_t:{brief,view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
 if(typeof module!=='undefined')module.exports=G.DeskEngine;
 })(typeof window!=='undefined'?window:globalThis);
 
@@ -668,7 +693,7 @@ const gradeOf=s=>s>=8.5?'A+':s>=7?'B':'C';
 const SAMPLE={sample:true,pair:'SOL/USDT',side:'long',signal:'STRONG LONG',score:8.6,breakdown:{btc:2,liq:2,str:1.5,flow:1,ses:1,mtf:1.1},regime:'Trending',session:'London killzone',macro:'BTC holding 4H support, USDT.D flat, no CPI/FOMC in 12h',catalyst:'Swept the downside cluster at $178.9 and reclaimed the 1H order block.',sources:'Sample layout',entry:182.40,sl:179.60,tp1:187.90,tp2:192.50,upside:[[188.2,3],[193.0,2],[196.5,1]],downside:[[178.9,3],[175.0,2],[171.8,1]],derivs:'OI +3.1% 4H, funding +0.006%, spot CVD rising',htf:'4H higher lows, 1H BOS up',ltf:'15m CHoCH, 5m FVG retest',invalid:'15m close below $179.60',updated:'',mgmt:{tp1:'Close 50% at TP1 and move the stop to breakeven, trail the rest under 15m swings',time:'Close if TP1 is not hit within 12 candles on 15m (3 hours)',exit:'Exit early if BTC closes a 1H candle below its last swing low, or OI falls while price stalls'},others:[{pair:'ETH/USDT',score:6.5,signal:'WAIT — NO SETUP',why:'No sweep yet, funding crowded long'},{pair:'SUI/USDT',score:5.25,signal:'WAIT — NO SETUP',why:'4H bias against BTC'}]};
 let alert=SAMPLE;
 
-function renderAlert(){try{planTrade()}catch(e){}
+function renderAlert(){try{planTrade()}catch(e){}try{renderCoins()}catch(e){}
   const a=alert,score=+a.score||0,g=gradeOf(score);
   $('aTitle').textContent=(a.pair||'Latest scan')+(a.sample?' sample scan':'');
   $('aSub').textContent=a.sample?'Sample layout, not a live signal. Press Run scan above and the result appears here.':('Scanned '+(a.updated||'recently')+'.');
@@ -693,6 +718,9 @@ function renderAlert(){try{planTrade()}catch(e){}
   drawLadder();
 }
 
+function renderCoins(){const C=Array.isArray(alert.coins)?alert.coins:[];
+  const pill=d=>{const m={up:['up','Up'],'leaning up':['up','Leaning up'],down:['dn','Down'],'leaning down':['dn','Leaning down'],sideways:['wa','Sideways'],none:['','No data']}[d]||['',d];return`<span class="pill ${m[0]}">${esc(m[1])}</span>`};
+  $('aCoins').innerHTML=C.length?C.map(c=>`<article class="coin"><header><b>${esc(c.pair)}</b>${pill(c.dir)}<span class="pill">${f2(+c.score,1)}/10</span></header><p>${esc(c.text)}</p></article>`).join(''):'<p class="empty">Run a free live scan to get a short summary of each coin.</p>'}
 function drawLadder(){
   const svg=$('ladder'),W=svg.clientWidth||500,H=Math.max(380,svg.clientHeight||380),a=alert;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
@@ -700,15 +728,21 @@ function drawLadder(){
   const cl=[...(a.upside||[]).map(c=>[+c[0],+c[1],'up']),...(a.downside||[]).map(c=>[+c[0],+c[1],'dn'])].filter(c=>Number.isFinite(c[0]));
   const all=[...lv.map(l=>l[1]),...cl.map(c=>c[0])];
   if(!all.length){svg.innerHTML='';return}
-  let lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;
-  const y=p=>12+(hi-p)/(hi-lo)*(H-24),L=70,R=W-10,cw=Math.max(60,(R-L)*.55);
+  let lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
+  const T=16,B=H-16,y=p=>T+(hi-p)/(hi-lo)*(B-T),LW=Math.min(150,W*.34),L=LW+14,R=W-8,cw=Math.max(50,(R-L)*.4);
+  /* push labels apart so none overlap */
+  const spread=(ys,gap)=>{const o=ys.map((v,i)=>({v,i})).sort((a,b)=>a.v-b.v);for(let k=1;k<o.length;k++)if(o[k].v-o[k-1].v<gap)o[k].v=o[k-1].v+gap;
+    const over=o.length?o.at(-1).v-(B-gap/2):0;if(over>0){o.at(-1).v-=over;for(let k=o.length-2;k>=0;k--)if(o[k+1].v-o[k].v<gap)o[k].v=o[k+1].v-gap}
+    const out=[];o.forEach(x=>out[x.i]=Math.max(T,x.v));return out};
   let h='';
-  for(let i=0;i<=5;i++){const p=lo+(hi-lo)*i/5,yy=y(p);h+=`<line x1="${L}" x2="${R}" y1="${yy}" y2="${yy}" stroke="#272b37" stroke-dasharray="2 4"/><text x="${L-8}" y="${yy+4}" fill="#9aa0b0" font-size="12" text-anchor="end">${esc(px(p))}</text>`}
-  const e=+a.entry,isL=(a.side||'long')==='long';
-  if(Number.isFinite(+a.tp2)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.tp2))}" height="${Math.abs(y(e)-y(+a.tp2))}" fill="#3ddc97" opacity=".07"/>`;
-  if(Number.isFinite(+a.sl)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.sl))}" height="${Math.abs(y(e)-y(+a.sl))}" fill="#ff5c7a" opacity=".1"/>`;
-  cl.forEach(([p,i,s])=>{const w=cw*Math.min(3,Math.max(1,i))/3,yy=y(p);h+=`<rect x="${R-w}" y="${yy-6}" width="${w}" height="12" rx="6" fill="${s==='up'?'#8b7cff':'#5d6478'}" opacity="${.35+.2*i}"/><text x="${R-w-6}" y="${yy+4}" fill="${s==='up'?'#8b7cff':'#a99cff'}" font-size="12" text-anchor="end">${s==='up'?'short liqs':'long liqs'} ${esc(px(p))}</text>`});
-  lv.forEach(([n,p,c])=>{const yy=y(p);h+=`<line x1="${L}" x2="${R}" y1="${yy}" y2="${yy}" stroke="${c}" stroke-width="${n==='Entry'?2:1.5}"/><rect x="${L+4}" y="${yy-11}" width="${n.length*8+66}" height="20" rx="5" fill="#0a0b0f"/><text x="${L+10}" y="${yy+4}" fill="${c}" font-size="12.5" font-weight="600">${n} ${esc(px(p))}</text>`});
+  const e=+a.entry;
+  if(Number.isFinite(+a.tp2)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.tp2))}" height="${Math.abs(y(e)-y(+a.tp2))}" fill="#3ddc97" opacity=".06"/>`;
+  if(Number.isFinite(+a.sl)&&Number.isFinite(e))h+=`<rect x="${L}" width="${R-L}" y="${Math.min(y(e),y(+a.sl))}" height="${Math.abs(y(e)-y(+a.sl))}" fill="#ff5c7a" opacity=".09"/>`;
+  const cy=cl.map(c=>y(c[0])),cly=spread(cy,17);
+  cl.forEach(([p,i,s],k)=>{const w=cw*Math.min(3,Math.max(1,i))/3,yy=cy[k],ly=cly[k];h+=`<rect x="${R-w}" y="${yy-4}" width="${w}" height="8" rx="4" fill="${s==='up'?'#8b7cff':'#5d6478'}" opacity="${.3+.2*Math.min(3,i)}"/><text x="${R-w-8}" y="${ly+4}" fill="${s==='up'?'#a99cff':'#8a90a2'}" font-size="11.5" text-anchor="end">${esc(px(p))}</text>`});
+  const ly=spread(lv.map(l=>y(l[1])),26);
+  lv.forEach(([n,p,c],k)=>{const yy=y(p),Y=ly[k];h+=`<line x1="${L}" x2="${R}" y1="${yy}" y2="${yy}" stroke="${c}" stroke-width="${n==='Entry'?2:1.4}" opacity=".9"/><path d="M${LW} ${Y} C ${LW+8} ${Y}, ${L-8} ${yy}, ${L} ${yy}" stroke="${c}" stroke-width="1.2" fill="none" opacity=".7"/><rect x="2" y="${Y-11}" width="${LW-2}" height="22" rx="11" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-opacity=".45"/><text x="12" y="${Y+4}" fill="${c}" font-size="12" font-weight="600">${n}</text><text x="${LW-10}" y="${Y+4}" fill="#fff" font-size="12" font-weight="500" text-anchor="end">${esc(px(p))}</text>`});
+  h+=`<text x="${R}" y="${T-4}" fill="#8a90a2" font-size="11" text-anchor="end">liquidation clusters</text>`;
   svg.innerHTML=h;
 }
 const ladderRO=new ResizeObserver(drawLadder);ladderRO.observe($('ladder'));

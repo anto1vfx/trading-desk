@@ -318,6 +318,28 @@ function toAlert(r,btc,sess,others,ctx){const p=r.plan||{},f=[];
     plan:r.plan?{size:r.plan.size,leverage:r.plan.leverage,rr:r.plan.rr,rr1:r.plan.rr1,risk:r.plan.risk_used,net1:r.plan.net_tp1,net2:r.plan.net_tp2,liq:r.plan.liq,type:r.plan.type,why1:r.plan.why1,why2:r.plan.why2,fees:r.plan.fees}:null,
     others,live:true}}
 
+
+/* ---- plain-English summary per coin ---- */
+function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']?.bias,p=r.price,F=x=>x==null||!isFinite(x)?'?':'$'+(+x).toLocaleString('en-US',{maximumFractionDigits:x>=1000?1:x>=10?2:x>=1?3:5});
+  const dir=b4==='up'&&b1==='up'?'up':b4==='down'&&b1==='down'?'down':(b4==='up'||b1==='up')&&!(b4==='down'||b1==='down')?'leaning up':(b4==='down'||b1==='down')&&!(b4==='up'||b1==='up')?'leaning down':'sideways';
+  const word={up:'trending up',down:'trending down','leaning up':'leaning up','leaning down':'leaning down',sideways:'moving sideways with no clear direction'}[dir];
+  const tfw=b=>b==='up'?'up':b==='down'?'down':'mixed';
+  const s=[`${r.sym} is ${word}. The 4-hour trend is ${tfw(b4)}, the 1-hour is ${tfw(b1)} and the 15-minute is ${tfw(b15)}.`];
+  const lo=v['1h']?.st?.last_low,hi=v['1h']?.st?.last_high;
+  if(p)s.push(`Price is ${F(p)}`+(lo&&lo<p?`, with support near ${F(lo)}`:'')+(hi&&hi>p?`${lo&&lo<p?' and':', with'} resistance near ${F(hi)}`:'')+'.');
+  if(r.range&&r.range.hi>r.range.lo)s.push(`Over the last two days it has ranged between ${F(r.range.lo)} and ${F(r.range.hi)}, and it is in the ${r.range.pos<.33?'lower':r.range.pos>.66?'upper':'middle'} part of that range.`);
+  const rs=v['1h']?.rsi;if(rs!=null)s.push(rs>=70?`The 1-hour RSI is ${rs.toFixed(0)}, so it is stretched and could pull back.`:rs<=30?`The 1-hour RSI is ${rs.toFixed(0)}, so it is oversold and could bounce.`:`The 1-hour RSI is ${rs.toFixed(0)}, neither overbought nor oversold.`);
+  const fl=[];if(r.oi4!=null)fl.push(`open interest is ${r.oi4>=0?'up':'down'} ${Math.abs(r.oi4).toFixed(1)}% over 4 hours`);
+  if(r.f8!=null)fl.push(Math.abs(r.f8)>.0005?`funding is high (${(r.f8*100).toFixed(3)}%), so ${r.f8>0?'longs':'shorts'} are crowded`:'funding is normal');
+  if(r.fc)fl.push(`futures buying is ${r.fc.rising?'rising':'falling'}`);
+  if(fl.length)s.push(fl.join(', ').replace(/^./,c=>c.toUpperCase())+'.');
+  if(dir.includes('up')&&lo&&lo<p)s.push(`The upward view is wrong if a 1-hour candle closes below ${F(lo)}.`);
+  else if(dir.includes('down')&&hi&&hi>p)s.push(`The downward view is wrong if a 1-hour candle closes above ${F(hi)}.`);
+  else if(lo&&hi&&lo<p&&hi>p)s.push(`A 1-hour close above ${F(hi)} or below ${F(lo)} would show the next direction.`);
+  else if(lo&&lo<p)s.push(`A 1-hour close below ${F(lo)} would turn it weaker.`);
+  else if(hi&&hi>p)s.push(`A 1-hour close above ${F(hi)} would turn it stronger.`);
+  s.push(r.signal&&r.signal.startsWith('STRONG')?`The scanner sees a ${r.side} setup scoring ${(+r.score).toFixed(1)}/10.`:`No trade setup right now (score ${(+r.score||0).toFixed(1)}/10).`);
+  return{pair:r.pair,dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' ')}}
 async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=opt.sources||SOURCES;
   const list=[...new Set(['BTC',...coins])];const loaded={};let done=0;
   prog('Fetching '+list.length+' coins on 4 timeframes',5);
@@ -344,6 +366,7 @@ async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=op
   const al=toAlert(top,btc,sess,others,ctx);al.checks=top.checks;al.events=mac.next.map(e=>({name:e.name,when:ukTime(e.t),t:e.t}));al.calRange=mac.range;
   al.macro=`BTC 4H ${btc.bias4h}, 1H ${btc.bias1h}, ATR ${btc.atr_pct}%, ADX ${btc.adx}. `+(ctx&&ctx.usdtD!=null?`USDT.D ${ctx.usdtD.toFixed(2)}%, market cap ${ctx.mcap24>=0?'+':''}${ctx.mcap24.toFixed(1)}% 24h. `:'USDT.D unavailable. ')+(mac.block?`${mac.block.name} ${ukTime(mac.block.t)}: NO NEW TRADES`:mac.soon?`Next: ${mac.soon.name} ${ukTime(mac.soon.t)}`:'No major US release in 12h');
   if(ctx){al.mood={fng:ctx.fng||null,trending:ctx.trending||[],usdtD:ctx.usdtD??null,mcap24:ctx.mcap24??null};const cn=coinNews(ctx,top.sym);al.news=(cn?cn.latest:[]).concat(marketRisky(ctx)).slice(0,5).map(n=>({title:n.title,url:/^https:\/\//.test(n.url)?n.url:'',src:n.src,t:n.t,risky:RISKY.test(n.title)}))}
+  al.coins=res.map(x=>{try{return brief(x)}catch(_){return{pair:x.pair,dir:'sideways',score:+x.score||0,signal:x.signal,text:''}}}).concat(failed.map(s=>({pair:s+'/USDT',dir:'none',score:0,signal:'NO DATA',text:'Not found on Binance, Bybit or OKX futures.'})));
   al.candles=loaded[top.sym].c['15m'].slice(-120).map(x=>[x.t,x.o,x.h,x.l,x.c]);al.source=top.source;
   return{alert:al,results:res,btc,ctx}}
 
@@ -360,6 +383,6 @@ async function outcome(rec,sources=SOURCES){if(!rec.entry||!rec.sl||!rec.tp1)ret
     if(x.t-(fillT||rec.ts)>3*36e5)return{status:'time stop',t:x.t}}
   return{status:'pending'}}
 
-G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,_t:{view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
+G.DeskEngine={scan,outcome,SOURCES,macro,ukTime,EVENTS,RULES,_t:{brief,view,regime,analyse,size,session,structure,liqClusters,bookSlip,corr}};
 if(typeof module!=='undefined')module.exports=G.DeskEngine;
 })(typeof window!=='undefined'?window:globalThis);
