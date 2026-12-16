@@ -792,7 +792,7 @@ $('cSideSeg').addEventListener('click',e=>{const b=e.target.closest('button');if
 function setSide(s){$('cSide').value=s;$('cSideSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.s===s))}
 
 /* ---------- probability of reaching the target (Monte Carlo on recent 15m moves) ---------- */
-function hitOdds(dir,E,S,T,steps=96,N=3000){
+function simPaths(dir,E,S,steps=96,N=3000){
   const a=alert;let rets=[];
   if(Array.isArray(a.candles)&&a.candles.length>40){const c=a.candles;for(let i=1;i<c.length;i++){const x=Math.log(+c[i][4]/+c[i-1][4]);if(isFinite(x))rets.push(x)}}
   let mu=0,sd=0;if(rets.length){mu=rets.reduce((s,x)=>s+x,0)/rets.length;sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)**2,0)/rets.length)}
@@ -800,21 +800,27 @@ function hitOdds(dir,E,S,T,steps=96,N=3000){
   const drift=mu*.5;/* half of the recent trend, so one strong day doesn't dominate */
   let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
   const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());
-  const up=Math.log(T/E)*dir,dn=Math.log(S/E)*dir;let win=0,loss=0,wick=.35*sd;
-  for(let n=0;n<N;n++){let x=0,res=0;for(let k=0;k<steps;k++){const r=rets.length?(rets[(rnd()*rets.length)|0]-mu+drift):(drift+sd*gauss());x+=r*dir;
-      if(x+wick>=up){res=1;break}if(x-wick<=dn){res=-1;break}}
-    if(res>0)win++;else if(res<0)loss++}
-  return{tp:win/N,sl:loss/N,none:(N-win-loss)/N,trend:drift*dir>0?'with':drift*dir<0?'against':'flat',sd}}
-function renderOdds(dir,E,S,tgt,name,T1,T2){
-  const el=$('pProb'),P=v=>Math.round(v*100)+'%';
-  const o=hitOdds(dir,E,S,tgt);
-  const alt=[['TP1',T1],['TP2',T2]].filter(([n,p])=>p>0&&n!==name&&dir*(p-E)>0).map(([n,p])=>[n,p,hitOdds(dir,E,S,p)]);
+  const dn=Math.log(S/E)*dir,wick=.35*sd,best=new Float64Array(N),stopped=new Uint8Array(N);let stops=0;
+  /* for each path: the furthest it got in your favour before the stop (or before 24h ran out) */
+  for(let n=0;n<N;n++){let x=0,m=0;for(let k=0;k<steps;k++){const r=rets.length?(rets[(rnd()*rets.length)|0]-mu+drift):(drift+sd*gauss());x+=r*dir;
+      if(x+wick>m)m=x+wick;if(x-wick<=dn){stops++;stopped[n]=1;break}}best[n]=m}
+  return{best,stopped,N,stop:stops/N,trend:drift*dir>0?'with':drift*dir<0?'against':'flat',src:rets.length?'live':'typical'}}
+function renderOdds(dir,E,S,tgt,name,size,want){
+  const el=$('pProb'),COST=.0015,sim=simPaths(dir,E,S);
+  const chance=price=>{const L=Math.log(price/E)*dir;let k=0;for(const b of sim.best)if(b>=L)k++;return k/sim.N};
+  const priceFor=p=>E*(1+dir*(p/size+COST));
+  const steps=[...new Set([.25,.5,.75,1,1.5,2].map(f=>Math.round(want*f)))].filter(p=>p>0);
+  const tgtProfit=size*(dir*(tgt-E)/E-COST);
+  let rows=steps.map(p=>({p,price:priceFor(p),you:Math.abs(p-want)<.5}));
+  if(tgtProfit>0&&!rows.some(r=>Math.abs(r.p-tgtProfit)<want*.08))rows.push({p:tgtProfit,price:tgt,tag:name});
+  rows.sort((a,b)=>a.p-b.p);
+  const Lw=Math.log(priceFor(want)/E)*dir;let sb=0;for(let i=0;i<sim.N;i++)if(sim.stopped[i]&&sim.best[i]<Lw)sb++;const stopFirst=sb/sim.N;
+  const col=c=>c>=.6?'var(--up)':c>=.35?'var(--warn)':'var(--dn)';
   el.hidden=false;
-  el.innerHTML=`<h3>Chance of reaching ${name} (${px(tgt)})</h3>
-    <div class="pbar"><i style="width:${o.tp*100}%;background:var(--up)"></i><i style="width:${o.none*100}%;background:#3a3f4d"></i><i style="width:${o.sl*100}%;background:var(--dn)"></i></div>
-    <div class="out" style="margin-top:10px">${[['Hits '+name+' first',P(o.tp),'var(--up)'],['Hits stop first',P(o.sl),'var(--dn)'],['Neither in 24h',P(o.none),'']].map(([k,v,c])=>`<div><span>${k}</span><b${c?` style="color:${c}"`:''}>${v}</b></div>`).join('')}</div>
-    ${alt.length?`<p class="small" style="margin-top:10px">${alt.map(([n,p,x])=>`${n} at ${px(p)}: ${P(x.tp)} chance to hit it first`).join(' · ')}</p>`:''}
-    <p class="small" style="margin-top:8px">Your desired profit only changes which target and leverage are used, not the chance of price getting there. This is a statistical estimate from ${alert.candles&&alert.candles.length>40?'the last 30 hours of 15-minute moves':'typical volatility'} over the next 24 hours, ${o.trend==='flat'?'with no trend adjustment':'with recent momentum '+(o.trend==='with'?'helping':'working against')+' this side'}. It is not a prediction; news can change everything.</p>`}
+  el.innerHTML=`<h3>Your odds in the next 24 hours</h3>
+  <div style="display:grid;gap:8px;margin-top:12px">${rows.map(r=>{const c=chance(r.price);return`<div style="display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:12px;align-items:center"><b style="font-size:20px;color:${col(c)};font-variant-numeric:tabular-nums;text-align:right">${Math.round(c*100)}%</b><div><div style="font-size:14.5px">chance to make <b>${usd(r.p)}</b>${r.you?' <span class="pill up" style="font-size:11px">your target</span>':''}${r.tag?` <span class="pill" style="font-size:11px">${r.tag}</span>`:''} <span class="small">· price ${px(r.price)}</span></div><div class="pbar" style="margin:4px 0 0;height:6px"><i style="width:${c*100}%;background:${col(c)}"></i></div></div></div>`}).join('')}
+  <div style="display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:12px;align-items:center;margin-top:4px;padding-top:10px;border-top:1px solid var(--edge)"><b style="font-size:20px;color:var(--dn);text-align:right">${Math.round(stopFirst*100)}%</b><div style="font-size:14.5px">chance your stop is hit before ${usd(want)}, losing <b>${usd(size*(dir*(E-S)/E+COST))}</b> <span class="small">· price ${px(S)}</span></div></div></div>
+  <p class="small" style="margin-top:12px">Each line is the chance price reaches that level before your stop, within 24 hours. A statistical estimate from ${sim.src==='live'?'the last 30 hours of 15-minute moves':'typical volatility'}${sim.trend==='flat'?'':', with recent momentum '+(sim.trend==='with'?'helping':'working against')+' this side'}. Not a prediction; news can change everything.</p>`}
 
 /* ---------- trade planner ---------- */
 let lastPlan=null;
@@ -849,7 +855,7 @@ function planTrade(){
   if(ts.losses>=1)w.push('You already have a loss today. Only take A+ setups at half size.');
   $('pWarn').innerHTML=w.map(x=>`<li>${esc(x)}</li>`).join('');
   lastPlan={dir,E,S,tgt,M,lev,pair:a.pair};$('pSend').hidden=false;
-  try{renderOdds(dir,E,S,tgt,name,T1,T2)}catch(e){}
+  try{renderOdds(dir,E,S,tgt,name,size,want)}catch(e){console.error(e)}
 }
 ['pWant','pMargin'].forEach(i=>$(i).addEventListener('input',planTrade));
 $('pSend').addEventListener('click',()=>{const p=lastPlan;if(!p)return;setSide(p.dir>0?'long':'short');calcSym=String(p.pair||'').split('/')[0]||'coins';
