@@ -1,6 +1,6 @@
 /* Free in-browser scanner engine v2 (also runs in Node 18+ for the deep scan). Exposes DeskEngine. */
 (function(G){
-const RULES={margin:250,max_risk:50,taker:0.0005,maker:0.0002,slip:0.0005,lev_cap:10,mmr:0.01,min_rr:2,min_rr_tp1:1.5,hold_h:3};
+const RULES={margin:250,max_risk:50,taker:0.0005,maker:0.0002,slip:0.0005,lev_cap:Infinity,mmr:0.01,min_rr:2,min_rr_tp1:1.5,hold_h:3};
 const TF=['4h','1h','15m','5m'],TFMS={'1d':864e5,'4h':144e5,'1h':36e5,'15m':9e5,'5m':3e5};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function getJ(url,params,ms=12000,tries=2){const u=params?url+'?'+new URLSearchParams(params):url;let err;
@@ -292,7 +292,7 @@ function review(r,L,btc,mac,ctx,now=Date.now()){
     if(p.type==='Limit'&&dist>1)add('Entry fill','warn',`Limit entry is ${dist.toFixed(1)} ATR away. It may not fill; don't chase`);
     if(r.slipBook!=null)add('Order book',r.slipBook>.003?'fail':r.slipBook>.001?'warn':'pass',`Estimated slippage ${(100*r.slipBook).toFixed(3)}% for this size`);
     add('Stop placement',Math.abs(p.entry-p.sl)>=r.atr15*.99?'pass':'fail',`Stop ${(Math.abs(p.entry-p.sl)/r.atr15).toFixed(1)}x the 15m ATR`);
-    add('Leverage and liquidation',p.liq_ok&&p.leverage<=10?'pass':'fail',`${p.leverage.toFixed(1)}x, liquidation ${p.liq_ok?'well beyond':'too close to'} the stop`);
+    add('Leverage and liquidation',p.liq_ok?(p.leverage>50?'warn':'pass'):'fail',`${p.leverage.toFixed(1)}x, liquidation ${p.liq_ok?'well beyond':'too close to'} the stop`);
     add('Targets',p.synthetic?'fail':'pass',p.synthetic?'TP1 is a 2R guess, not a real level':`TP1 at a ${p.why1}, TP2 at a ${p.why2}`);
     add('Reward vs risk',p.rr>=2&&p.rr1>=1.5?'pass':'fail',`1:${p.rr.toFixed(2)} blended, 1:${p.rr1.toFixed(2)} to TP1, after fees and funding`)}
   if(r.vol24!=null&&r.vol24<50e6&&!['BTC','ETH'].includes(r.sym))add('Liquidity','fail',`Only $${(r.vol24/1e6).toFixed(0)}M traded in 24h. Slippage risk`);

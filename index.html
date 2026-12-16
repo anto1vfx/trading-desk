@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ray's trading desk</title>
-<meta name="claude:search" content="A dark crypto derivatives trading desk page. It shows the latest trade scan with a score breakdown and a price ladder of liquidation clusters, a risk and leverage calculator, a circuit breaker status, a trade journal with stats, and setup steps for market data connectors. It resembles a trading terminal dashboard.">
+<meta name="claude:search" content="A dark crypto derivatives trading desk page. It shows the latest trade scan with a score breakdown and a price ladder of liquidation clusters, a risk and leverage calculator, a circuit breaker status, and a trade journal with stats. It resembles a trading terminal dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -102,7 +102,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding
 .toast.on{opacity:1}
 .scanbox{margin-bottom:26px;display:grid;gap:10px}
 .scanrow{display:flex;gap:10px;flex-wrap:wrap}.scanrow input{flex:1 1 220px;font-size:18px;text-transform:uppercase}
-.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{min-height:36px;padding:0 12px;font-size:14px;background:var(--bg3);border-color:var(--line);color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button.on{background:var(--rose);color:#1a0f1f;border-color:var(--rose)}#chart.drag{cursor:ns-resize}.chips button{min-height:36px;padding:0 12px;font-size:14px;background:var(--bg3);border-color:var(--line);color:var(--mute)}
 .prog{height:8px;border-radius:4px;background:var(--bg3);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--rose);transition:width .6s}
 button:disabled{opacity:.55;cursor:wait}
 footer{padding:30px 0;color:var(--mute);font-size:13px}
@@ -112,7 +112,7 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<nav><div class="wrap"><b>Trading desk</b><a href="#alert">Live alert</a><a href="#calculator">Risk calculator</a><a href="#journal">Journal</a><a href="#connect">Connect data</a></div></nav>
+<nav><div class="wrap"><b>Trading desk</b><a href="#alert">Live alert</a><a href="#calculator">Risk calculator</a><a href="#journal">Journal</a></div></nav>
 
 <section id="alert"><div class="wrap">
   <form class="card scanbox" id="scanForm">
@@ -125,7 +125,7 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
     <div class="chips" id="chips"></div>
     <div class="row" style="margin-top:0;align-items:center"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="autoScan" style="width:22px;min-height:22px"> Auto-scan every 15 minutes and notify me of strong setups</label><button type="button" class="ghost" id="copyPlan" style="min-height:36px">Copy plan</button></div>
     <div class="prog" id="scanProg" hidden><i id="scanBar"></i></div>
-    <p class="small" id="scanStatus" style="margin:8px 0 0">Type coins separated by spaces. Free live scan runs in your browser in a few seconds, checks the news calendar and runs automatic safety checks, and uses no Claude tokens. Deep scan asks Claude to also check the macro calendar and review the numbers; it takes 2 to 4 minutes and uses tokens.</p>
+    <p class="small" id="scanStatus" style="margin:8px 0 0">Tap coins to add or remove them, or type any coin. Free live scan runs in your browser in a few seconds, checks the news calendar and runs automatic safety checks, and uses no Claude tokens. Deep scan asks Claude to also check the macro calendar and review the numbers; it takes 2 to 4 minutes and uses tokens.</p>
   </form>
   <h1 id="aTitle">Latest scan</h1>
   <p class="lede" id="aSub">Loading the latest scan…</p>
@@ -150,7 +150,7 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
     <div class="card"><h3>Watchlist ranking</h3><div id="aRank"></div></div>
     <div class="card"><h3>Trade management</h3><dl id="aMgmt" style="margin-top:0"></dl></div>
   </div>
-  <div class="card" style="margin-top:22px"><h3>15-minute chart <span class="small" id="chSrc"></span></h3><div id="chart" style="height:340px"></div><p class="small" id="chNote" style="margin-top:8px">Run a free live scan to draw the candles with your entry, stop and targets.</p></div>
+  <div class="card" style="margin-top:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">Chart <span class="small" id="chSrc"></span></h3><div class="chips" id="tfs" role="group" aria-label="Timeframe"></div></div><div id="chart" style="height:380px;touch-action:pan-y"></div><p class="small" id="chNote" style="margin-top:8px">Run a free live scan to draw the candles with your entry, stop and targets.</p></div>
   <div class="cols2">
     <div class="card"><h3>Market mood</h3><div id="aMood"><p class="empty">Shown after a free live scan.</p></div></div>
     <div class="card"><h3>Headlines</h3><div id="aHead"><p class="empty">Shown after a free live scan.</p></div></div>
@@ -163,40 +163,41 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
 
 <section id="calculator"><div class="wrap">
   <h2>Risk calculator</h2>
-  <p class="lede">Size comes from risk, never from the $150 target. Leverage stops at 10x. The verdict follows the desk rules: grade, circuit breaker, liquidation guardrail and minimum 1:2 after fees.</p>
+  <p class="lede">Put in your entry, stop and targets, or drag the lines on the chart. It tells you how big to go, the leverage, and what you make or lose.</p>
   <div class="calc">
     <div class="card">
-      <h3>Trade</h3>
       <div class="fields">
         <label>Pair<input id="cPair" value="SOL/USDT"></label>
         <label>Side<select id="cSide"><option value="long">Long</option><option value="short">Short</option></select></label>
-        <label>Regime<select id="cRegime"><option value="trend">Trending</option><option value="range">Ranging</option><option value="hv">High-vol / news</option></select></label>
         <label>Entry<input id="cEntry" type="number" step="any" inputmode="decimal" value="182.40"></label>
         <label>Stop-loss<input id="cSL" type="number" step="any" inputmode="decimal" value="179.60"></label>
-        <label>15m ATR (price)<input id="cATR" type="number" step="any" inputmode="decimal" value="1.9"></label>
         <label>TP1<input id="cTP1" type="number" step="any" inputmode="decimal" value="187.90"></label>
         <label>TP2<input id="cTP2" type="number" step="any" inputmode="decimal" value="192.50"></label>
-        <label>Close at TP1 (%)<input id="cShare" type="number" min="0" max="100" value="50"></label>
       </div>
-      <h3 style="margin-top:20px">Account</h3>
-      <div class="fields">
-        <label>Margin ($)<input id="cMargin" type="number" step="any" value="250"></label>
-        <label>Max risk ($)<input id="cRisk" type="number" step="any" value="50"></label>
-        <label>Fees round trip (%)<input id="cFee" type="number" step="any" value="0.10"></label>
-        <label>Slippage buffer (%)<input id="cSlip" type="number" step="any" value="0.05"></label>
-      </div>
-      <h3 style="margin-top:20px">Setup score <span class="small" id="sTotal"></span></h3>
-      <div class="sliders" id="sliders"></div>
+      <details style="margin-top:18px"><summary style="cursor:pointer;color:var(--rose);font-weight:600">More settings <span class="small" id="sTotal"></span></summary>
+        <div class="fields" style="margin-top:14px">
+          <label>Regime<select id="cRegime"><option value="trend">Trending</option><option value="range">Ranging</option><option value="hv">High-vol / news</option></select></label>
+          <label>15m ATR (price)<input id="cATR" type="number" step="any" inputmode="decimal" value="1.9"></label>
+          <label>Close at TP1 (%)<input id="cShare" type="number" min="0" max="100" value="50"></label>
+          <label>Margin ($)<input id="cMargin" type="number" step="any" value="250"></label>
+          <label>Max risk ($)<input id="cRisk" type="number" step="any" value="50"></label>
+          <label>Fees round trip (%)<input id="cFee" type="number" step="any" value="0.10"></label>
+          <label>Slippage buffer (%)<input id="cSlip" type="number" step="any" value="0.05"></label>
+        </div>
+        <h3 style="margin-top:18px">Setup score</h3>
+        <p class="small">Filled in from the scan when you press Send levels to calculator. The score sets full or half risk.</p>
+        <div class="sliders" id="sliders"></div>
+      </details>
     </div>
     <div>
       <div class="verdict" id="verdict"></div>
       <div class="out" id="out"></div>
       <ul class="warns" id="warns"></ul>
-      <div class="card" style="margin-top:16px">
-        <h3>Where the trade sits</h3>
-        <div id="rrbar"></div>
-        <p class="small" style="margin-top:10px">Liquidation price is an estimate for isolated margin with about 0.5% maintenance margin. Check your exchange's number before entering.</p>
-      </div>
+      <details class="card" style="margin-top:16px"><summary style="cursor:pointer;color:var(--rose);font-weight:600">Full breakdown</summary>
+        <div class="out" id="out2" style="margin-top:12px"></div>
+        <div id="rrbar" style="margin-top:14px"></div>
+        <p class="small" style="margin-top:10px">Liquidation price is an estimate for isolated margin. Check your exchange's number before entering.</p>
+      </details>
     </div>
   </div>
 </div></section>
@@ -235,53 +236,6 @@ footer{padding:30px 0;color:var(--mute);font-size:13px}
   </div>
 </div></section>
 
-<section id="connect"><div class="wrap">
-  <h2>Data sources</h2>
-  <p class="lede">Your desk runs on free exchange data: Binance, Bybit and OKX candles on every timeframe, plus open interest, funding and CVD. Liquidation clusters are estimated from that data, so grades top out at B. The paid options below add real liquidation heatmaps if you ever want them.</p>
-  <div class="cols2">
-    <div class="card">
-      <h3>TradingView: charts, multi-timeframe prices, economic calendar</h3>
-      <p class="small">Public beta, paid TradingView plans only. Data is delayed. Covers BTC, USDT.D, ATR and the CPI/FOMC/NFP check.</p>
-      <ol class="steps">
-        <li><div>Open <a href="https://claude.ai/customize/connectors">claude.ai connector settings</a> and choose <b>Add custom connector</b>.</div></li>
-        <li><div>Name it <code>TradingView</code> and paste this URL:<pre>https://mcp.tradingview.com/mcp</pre><button class="ghost cp" data-c="https://mcp.tradingview.com/mcp">Copy URL</button></div></li>
-        <li><div>Click <b>Connect</b>, sign in to TradingView and approve access.</div></li>
-        <li><div>Make sure the connector is switched on for this project, then send <code>Scan BTC, ETH, SOL</code> in a new message.</div></li>
-      </ol>
-      <p class="small" style="margin-top:12px">Source: <a href="https://www.tradingview.com/blog/en/tradingview-mcp-server-public-beta-60864/">TradingView MCP beta announcement</a></p>
-    </div>
-    <div class="card">
-      <h3>CoinGlass: liquidations, open interest, funding, CVD</h3>
-      <p class="small">Needs a CoinGlass API key from <a href="https://www.coinglass.com/pricing">coinglass.com/pricing</a>. Hobbyist allows 30 requests a minute; CoinGlass recommends Startup or higher for regular use. A watchlist scan uses roughly 10 to 25 requests.</p>
-      <ol class="steps">
-        <li><div>Buy an API plan and copy your key from your CoinGlass account. Never paste it into the chat.</div></li>
-        <li><div><b>Try the connector first.</b> In <a href="https://claude.ai/customize/connectors">connector settings</a> add a custom connector named <code>CoinGlass</code> with this URL:<pre>https://api-mcp.coinglass.com/mcp</pre><button class="ghost cp" data-c="https://api-mcp.coinglass.com/mcp">Copy URL</button><br>CoinGlass expects the key in a <code>CG-API-KEY</code> header. If the connector form has nowhere to put it, the connection will fail, so use step 3.</div></li>
-        <li><div><b>Fallback that also gets heatmaps.</b> Open Project settings, then <b>Cloud environment</b>, then the gear beside the environment. Under Network access add <code>open-api-v4.coinglass.com</code> to Allowed domains. Under Network secrets save your key for that host as the <code>CG-API-KEY</code> header (or as an environment variable named <code>COINGLASS_API_KEY</code>). New threads pick it up and I call the CoinGlass API directly.</div></li>
-        <li><div>Send <code>Scan SOL</code>. The scan's Data Sources line should say CoinGlass is live.</div></li>
-      </ol>
-      <div class="note">CoinGlass's MCP server has no liquidation heatmap tools. Heatmaps come only from its REST API, which is why step 3 is the better route for this desk.</div>
-      <p class="small" style="margin-top:12px">Source: <a href="https://docs.coinglass.com/reference/mcp-service">CoinGlass MCP docs</a></p>
-    </div>
-  </div>
-  <div class="card" style="margin-top:22px;border-color:var(--rose)">
-    <h3>Free scanner on your computer</h3>
-    <p>Claude doesn't let pages inside it contact exchanges, so the free live scan runs from a copy of this page saved on your computer.</p>
-    <ol class="steps">
-      <li><div>Download <b>trading-desk-live.html</b> from the project's files (I attached it in the chat).</div></li>
-      <li><div>Double-click it to open it in Chrome, Edge or Safari. Bookmark it.</div></li>
-      <li><div>Type your coins and press <b>Free live scan</b>. Data comes straight from Binance to your browser, with Bybit and OKX as backups. It uses no Claude tokens.</div></li>
-    </ol>
-    <p class="small" style="margin-top:10px">The downloaded copy keeps its own journal in that browser. Log trades on this page in Claude if you want me to review them.</p>
-  </div>
-  <div class="card" style="margin-top:22px">
-    <h3>Using Claude Desktop or Claude Code on your computer instead</h3>
-    <p class="small">These commands add the servers to your local Claude Code only. They do not reach this project, which runs in the cloud.</p>
-    <pre id="cli">claude mcp add --transport http tradingview https://mcp.tradingview.com/mcp
-claude mcp add --transport http coinglass-api https://api-mcp.coinglass.com/mcp --header "CG-API-KEY: YOUR_API_KEY"</pre>
-    <button class="ghost cp" data-c-from="cli">Copy commands</button>
-  </div>
-</div></section>
-
 <footer><div class="wrap">Not financial advice. Numbers are estimates; confirm size, leverage and liquidation price on your exchange before every order. "No trade" is a good outcome.</div></footer>
 <div class="toast" id="toast"></div>
 
@@ -289,7 +243,7 @@ claude mcp add --transport http coinglass-api https://api-mcp.coinglass.com/mcp 
 <script>
 /* Free in-browser scanner engine v2 (also runs in Node 18+ for the deep scan). Exposes DeskEngine. */
 (function(G){
-const RULES={margin:250,max_risk:50,taker:0.0005,maker:0.0002,slip:0.0005,lev_cap:10,mmr:0.01,min_rr:2,min_rr_tp1:1.5,hold_h:3};
+const RULES={margin:250,max_risk:50,taker:0.0005,maker:0.0002,slip:0.0005,lev_cap:Infinity,mmr:0.01,min_rr:2,min_rr_tp1:1.5,hold_h:3};
 const TF=['4h','1h','15m','5m'],TFMS={'1d':864e5,'4h':144e5,'1h':36e5,'15m':9e5,'5m':3e5};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function getJ(url,params,ms=12000,tries=2){const u=params?url+'?'+new URLSearchParams(params):url;let err;
@@ -581,7 +535,7 @@ function review(r,L,btc,mac,ctx,now=Date.now()){
     if(p.type==='Limit'&&dist>1)add('Entry fill','warn',`Limit entry is ${dist.toFixed(1)} ATR away. It may not fill; don't chase`);
     if(r.slipBook!=null)add('Order book',r.slipBook>.003?'fail':r.slipBook>.001?'warn':'pass',`Estimated slippage ${(100*r.slipBook).toFixed(3)}% for this size`);
     add('Stop placement',Math.abs(p.entry-p.sl)>=r.atr15*.99?'pass':'fail',`Stop ${(Math.abs(p.entry-p.sl)/r.atr15).toFixed(1)}x the 15m ATR`);
-    add('Leverage and liquidation',p.liq_ok&&p.leverage<=10?'pass':'fail',`${p.leverage.toFixed(1)}x, liquidation ${p.liq_ok?'well beyond':'too close to'} the stop`);
+    add('Leverage and liquidation',p.liq_ok?(p.leverage>50?'warn':'pass'):'fail',`${p.leverage.toFixed(1)}x, liquidation ${p.liq_ok?'well beyond':'too close to'} the stop`);
     add('Targets',p.synthetic?'fail':'pass',p.synthetic?'TP1 is a 2R guess, not a real level':`TP1 at a ${p.why1}, TP2 at a ${p.why2}`);
     add('Reward vs risk',p.rr>=2&&p.rr1>=1.5?'pass':'fail',`1:${p.rr.toFixed(2)} blended, 1:${p.rr1.toFixed(2)} to TP1, after fees and funding`)}
   if(r.vol24!=null&&r.vol24<50e6&&!['BTC','ETH'].includes(r.sym))add('Liquidity','fail',`Only $${(r.vol24/1e6).toFixed(0)}M traded in 24h. Slippage risk`);
@@ -676,7 +630,7 @@ let alert=SAMPLE;
 function renderAlert(){
   const a=alert,score=+a.score||0,g=gradeOf(score);
   $('aTitle').textContent=(a.pair||'Latest scan')+(a.sample?' sample scan':'');
-  $('aSub').textContent=a.sample?'Sample layout, not a live signal. Press Run scan above and the result appears here.':('Scanned '+(a.updated||'recently')+'. Sources: '+(a.sources||'not stated'));
+  $('aSub').textContent=a.sample?'Sample layout, not a live signal. Press Run scan above and the result appears here.':('Scanned '+(a.updated||'recently')+'.');
   $('aScore').textContent=f2(score,1);
   $('ringArc').setAttribute('stroke-dasharray',(score/10*327).toFixed(1)+' 327');
   const s=String(a.signal||'WAIT — NO SETUP');
@@ -748,28 +702,29 @@ function calc(){
   let mult=g==='A+'?1:g==='B'?.5:0;
   if(reg==='hv')mult*=.5;
   if(ts.losses>=1&&g==='A+')mult=Math.min(mult,.5);
-  const risk=MR*mult,cost=slP+fee+slip;
-  let size=risk/cost,lev=size/M,capped=false;
-  if(lev>10){size=M*10;lev=10;capped=true}
+  const risk=MR*(mult>0?mult:1),cost=slP+fee+slip;
+  let size=risk/cost,lev=size/M;
   const maxLoss=size*cost,fees=size*(fee+slip);
   const liq=lev>1?E*(1-dir*(1/lev-.005)):NaN,liqD=Number.isFinite(liq)?Math.abs(E-liq):Infinity,slD=Math.abs(E-S);
   const n1=size*t1P-fees,n2=size*t2P-fees,blend=size*(share*t1P+(1-share)*t2P)-fees,rr=blend/maxLoss;
   if(ts.locked){V='CIRCUIT BREAKER TRIGGERED — TRADING LOCKED FOR TODAY';cls='v-no';why=`${ts.n} trades today, P&L ${usd(ts.pnl)}, ${ts.streak} losses in a row.`}
   else if(bad){V='Check the levels';cls='v-wa';why='For a '+side+', the stop must be on the losing side of entry and TP2 at or beyond TP1.'}
-  else if(g==='C'){V='WAIT — NO SETUP';cls='v-wa';why=`Score ${f2(score,1)} is below 7.0.`}
+  else if(g==='C'){V='WAIT — NO SETUP';cls='v-wa';why=`Setup score ${f2(score,1)} is below 7.0 (see More settings). Numbers below are at full risk, for reference only.`}
   else if(ts.losses>=1&&g!=='A+'){V='WAIT — A+ ONLY AFTER A LOSS';cls='v-wa';why='You have a loss today, so only A+ setups at half risk.'}
   else if(rr<2){V='NO TRADE — POOR R:R';cls='v-no';why=`R:R after fees is 1:${f2(rr)}. The minimum is 1:2.`}
   else{V=(side==='long'?'STRONG LONG':'STRONG SHORT')+' — '+(mult>=1?'full risk':'half risk');cls='v-go';why=`Grade ${g}, R:R 1:${f2(rr)} after fees.`}
-  if(capped)warn.push(`Leverage capped at 10x, so real risk is ${usd(maxLoss)} instead of ${usd(risk)}.`);
+  if(lev>50)warn.push(`${f2(lev,0)}x is very high. Check your exchange allows it for this coin; many cap alts at 20x to 75x.`);
   if(Number.isFinite(atr)&&atr>0&&slD<atr)warn.push(`Stop is ${f2(slD,3)} from entry, tighter than one 15m ATR (${f2(atr,3)}). Widen it or skip.`);
   if(liqD<1.5*slD){const ml=1/(1.5*slP+.005);warn.push(`HIGH LIQUIDATION RISK: liquidation is less than 1.5x the stop distance. Keep leverage under ${f2(ml,1)}x.`)}
   if(!bad&&mult>0&&n2<150)warn.push(`Net at TP2 is ${usd(n2)}, under the $150 target. That's fine; don't widen size to chase it.`);
   if(reg==='range'&&share<.7)warn.push('Ranging regime: the rules take 70% at TP1.');
   if(reg==='hv')warn.push('High-vol regime: risk halved. Consider waiting.');
   $('verdict').className='verdict '+cls;$('verdict').innerHTML=esc(V)+`<small>${esc(why)}</small>`;
-  const show=!bad&&mult>0;
-  const cells=[['Risk used',show?usd(maxLoss)+' ('+Math.round(mult*100)+'%)':'–'],['Position size',show?usd(size):'–'],['Leverage',show?f2(lev,1)+'x isolated':'–'],['Est. liquidation',show?(Number.isFinite(liq)?px(liq):'none at ≤1x'):'–'],['Stop distance',bad?'–':f2(slP*100)+'%'],['Fees + slippage',show?usd(fees):'–'],['Net at TP1',show?usd(n1):'–'],['Net at TP2',show?usd(n2):'–'],['R:R after fees',bad?'–':'1:'+f2(rr)]];
-  $('out').innerHTML=cells.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
+  const show=!bad;
+  const cells=[['Position size',show?usd(size):'–'],['Leverage',show?f2(lev,1)+'x':'–'],['You lose at stop',show?usd(maxLoss):'–'],['You make at TP1 / TP2',show?usd(n1)+' / '+usd(n2):'–']];
+  const cells2=[['Risk used',show?(mult>0?Math.round(mult*100)+'% of max risk':'Reference only'):'–'],['Est. liquidation',show?(Number.isFinite(liq)?px(liq):'none at ≤1x'):'–'],['Stop distance',bad?'–':f2(slP*100)+'%'],['Fees + slippage',show?usd(fees):'–'],['R:R after fees',bad?'–':'1:'+f2(rr)],['Margin used',show?usd(+M):'–']];
+  const tile=([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`;
+  $('out').innerHTML=cells.map(tile).join('');$('out2').innerHTML=cells2.map(tile).join('');
   $('warns').innerHTML=warn.map(w=>`<li>${esc(w)}</li>`).join('');
   // horizontal risk/reward bar
   if(!bad){const tot=slP+t2P,ps=slP/tot*100,p1=(t1P)/tot*100;
@@ -847,9 +802,14 @@ renderAlert();renderJournal();
 
 /* ---------- scan from the page ---------- */
 const TRIGGER='trig_01LYL6QGfazTVjdR53sV4Pk5',SRVS=['claude-code-remote','Claude Code Remote','Claude Code'];
-const PRESETS=['BTC ETH SOL SUI','BTC','ETH','SOL','BTC ETH SOL SUI XRP DOGE'];
-$('chips').innerHTML=PRESETS.map(p=>`<button type="button" data-p="${p}">${p}</button>`).join('');
-$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('scanCoins').value=b.dataset.p}});
+const COINS=['BTC','ETH','SOL','SUI','XRP','DOGE'];
+$('chips').innerHTML=COINS.map(c=>`<button type="button" data-c="${c}" aria-pressed="false">${c}</button>`).join('')+'<button type="button" class="ghost" data-c="*">All</button><button type="button" class="ghost" data-c="-">Clear</button>';
+const inList=()=>String($('scanCoins').value).toUpperCase().split(/[ ,]+/).filter(Boolean);
+function syncChips(){const l=new Set(inList());$('chips').querySelectorAll('button[aria-pressed]').forEach(b=>{const on=l.has(b.dataset.c);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const c=b.dataset.c;let l=inList();
+  if(c==='*')l=[...new Set([...l,...COINS])];else if(c==='-')l=[];else l=l.includes(c)?l.filter(x=>x!==c):[...l,c];
+  $('scanCoins').value=l.join(' ');syncChips()});
+$('scanCoins').addEventListener('input',syncChips);syncChips();
 const clean=v=>[...new Set(String(v).toUpperCase().replace(/[^A-Z0-9 ,]/g,'').split(/[ ,]+/).filter(Boolean).map(c=>c.replace(/USDT$/,'')))].slice(0,20);
 let scanT0=0,scanTimer=null,lastAlertKey='';
 const setStatus=(t,pct)=>{$('scanStatus').textContent=t;if(pct!=null){$('scanProg').hidden=false;$('scanBar').style.width=pct+'%'}};
@@ -971,17 +931,56 @@ function renderMood(){const a=alert,m=a.mood;if(!m){return}
     m.trending&&m.trending.length?`<p class="small" style="margin:8px 0 0">Trending on CoinGecko: ${m.trending.map(esc).join(', ')}</p>`:''].join('')||'<p class="empty">Mood sources did not answer.</p>';
   const N=Array.isArray(a.news)?a.news:[];
   $('aHead').innerHTML=N.length?N.map(n=>`<div class="ck"><span class="i" style="color:${n.risky?'var(--dn)':'var(--mute)'}">${n.risky?'!':'•'}</span><div>${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="small">${esc(n.src)} · ${esc(new Date(+n.t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</span></div></div>`).join(''):'<p class="empty">No recent headlines for this coin.</p>'}
-let chart=null,cser=null,clines=[];
-function drawChart(){const a=alert,el=$('chart');if(!el)return;
-  if(!window.LightweightCharts||!Array.isArray(a.candles)||!a.candles.length){return}
+var chart=null,cser=null,clines=[],dlines={},tf='15m',lv={},lvKey='',cCache={},drag=null;
+var TFS=[['5m','5m'],['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']];
+$('tfs').innerHTML=TFS.map(([k,n])=>`<button type="button" data-tf="${k}" class="${k===tf?'on':''}" aria-pressed="${k===tf}">${n}</button>`).join('');
+$('tfs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;$('tfs').querySelectorAll('button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});drawChart()});
+const symOf=a=>String(a.pair||'').split('/')[0].toUpperCase();
+async function getCandles(a){
+  const sym=symOf(a);if(a.sample)return null;
+  if(tf==='15m'&&Array.isArray(a.candles)&&a.candles.length)return a.candles;
+  const k=sym+'|'+tf;if(cCache[k]&&Date.now()-cCache[k].t<60e3)return cCache[k].d;
+  if(!window.DeskEngine||window.claude||!sym)return null;
+  for(const s of DeskEngine.SOURCES){try{const d=await s.candles(sym,tf,300);if(d&&d.length){const r=d.map(x=>[x.t,x.o,x.h,x.l,x.c]);cCache[k]={t:Date.now(),d:r};return r}}catch(e){}}
+  return null}
+var DRAG=[['entry','Entry','#ffffff'],['sl','Stop','#ff5d73'],['tp1','TP1','#7fe3c4'],['tp2','TP2','#7fe3c4']];
+var drawN=0;
+async function drawChart(){const a=alert,el=$('chart');if(!DRAG||!el||!window.LightweightCharts)return;
+  const key=(a.pair||'')+'|'+(a.updated||'')+'|'+(a.entry||'');
+  if(key!==lvKey){lvKey=key;lv={};DRAG.forEach(([k])=>{if(Number.isFinite(+a[k])&&+a[k]>0)lv[k]=+a[k]})}
+  const n=++drawN;const C=await getCandles(a);if(n!==drawN)return;
+  if(!C||!C.length){$('chNote').textContent=a.pair&&tf!=='15m'?'Other timeframes load on the hosted site, not inside Claude.':'Run a free live scan to draw the candles with your entry, stop and targets.';if(!Array.isArray(a.candles)||!a.candles.length)return}
   if(!chart){chart=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{color:'transparent'},textColor:'#c9bcd3'},grid:{vertLines:{color:'#2e1c37'},horzLines:{color:'#2e1c37'}},timeScale:{timeVisible:true,borderColor:'#3d2a48'},rightPriceScale:{borderColor:'#3d2a48'}});
-    cser=chart.addCandlestickSeries({upColor:'#7fe3c4',downColor:'#ff5d73',borderVisible:false,wickUpColor:'#7fe3c4',wickDownColor:'#ff5d73'})}
-  cser.setData(a.candles.map(c=>({time:Math.floor(c[0]/1000),open:+c[1],high:+c[2],low:+c[3],close:+c[4]})));
-  clines.forEach(l=>cser.removePriceLine(l));clines=[];
-  const L=(p,t,c,st=0)=>{if(Number.isFinite(+p)&&+p>0)clines.push(cser.createPriceLine({price:+p,color:c,lineWidth:st?1:2,lineStyle:st,axisLabelVisible:true,title:t}))};
-  L(a.entry,'Entry','#ffffff');L(a.sl,'Stop','#ff5d73');L(a.tp1,'TP1','#7fe3c4');L(a.tp2,'TP2','#7fe3c4');
+    cser=chart.addCandlestickSeries({upColor:'#7fe3c4',downColor:'#ff5d73',borderVisible:false,wickUpColor:'#7fe3c4',wickDownColor:'#ff5d73'});initDrag(el)}
+  let starter=false;if(C&&C.length&&!(lv.entry>0)&&!a.sample){const E=+C.at(-1)[4],d=(+a.atr15>0?1.5*+a.atr15:E*.01),dir=/short/i.test(a.side||'')?-1:1;lv={entry:E,sl:E-dir*d,tp1:E+dir*2*d,tp2:E+dir*3*d};starter=true}
+  if(C&&C.length)cser.setData(C.map(c=>({time:Math.floor(c[0]/1000),open:+c[1],high:+c[2],low:+c[3],close:+c[4]})));
+  clines.forEach(l=>cser.removePriceLine(l));clines=[];dlines={};
+  const L=(p,t,c,st=0)=>{if(Number.isFinite(+p)&&+p>0){const l=cser.createPriceLine({price:+p,color:c,lineWidth:st?1:2,lineStyle:st,axisLabelVisible:true,title:t});clines.push(l);return l}};
+  DRAG.forEach(([k,t,c])=>{const l=L(lv[k],t,c);if(l)dlines[k]=l});
   (a.upside||[]).forEach(z=>L(z[0],'liq','#ff8fa3',2));(a.downside||[]).forEach(z=>L(z[0],'liq','#8f7aa8',2));
-  chart.timeScale().fitContent();$('chSrc').textContent=a.pair?'· '+a.pair+(a.source?' · '+a.source:''):'';$('chNote').textContent='Dashed lines are estimated liquidation clusters.'}
+  chart.timeScale().fitContent();
+  const tn=(TFS.find(x=>x[0]===tf)||[0,tf])[1];
+  $('chSrc').textContent=a.pair?'· '+a.pair+' · '+tn:'';
+  $('chNote').textContent=(lv.starter||starter?'No setup from the scan, so these are starter lines at the current price. ':'')+'Drag the Entry, Stop, TP1 or TP2 line to move it. The risk calculator updates to match. Dashed lines are estimated liquidation clusters.';if(starter)lv.starter=true}
+function nearLine(y){let best=null,bd=9;for(const[k,l]of Object.entries(dlines)){const c=cser.priceToCoordinate(l.options().price);if(c!=null&&Math.abs(c-y)<bd){bd=Math.abs(c-y);best=k}}return best}
+function initDrag(el){
+  const yOf=e=>e.clientY-el.getBoundingClientRect().top;
+  el.addEventListener('pointerdown',e=>{if(!cser)return;const k=nearLine(yOf(e));if(!k)return;
+    e.preventDefault();e.stopPropagation();drag={k,id:e.pointerId};try{el.setPointerCapture(e.pointerId)}catch(x){}
+    chart.applyOptions({handleScroll:false,handleScale:false});el.classList.add('drag')},true);
+  el.addEventListener('pointermove',e=>{if(!cser)return;const y=yOf(e);
+    if(!drag){el.classList.toggle('drag',!!nearLine(y));return}
+    e.preventDefault();e.stopPropagation();const p=cser.coordinateToPrice(y);if(p!=null&&p>0){dlines[drag.k].applyOptions({price:p});lv[drag.k]=p}},true);
+  const end=e=>{if(!drag)return;e.stopPropagation();const k=drag.k;drag=null;try{el.releasePointerCapture(e.pointerId)}catch(x){}
+    chart.applyOptions({handleScroll:true,handleScale:true});el.classList.remove('drag');toCalc(k)};
+  el.addEventListener('pointerup',end,true);el.addEventListener('pointercancel',end,true)}
+function toCalc(k){const a=alert;if(a.pair)$('cPair').value=a.pair;
+  $('cSide').value=lv.sl>0&&lv.entry>0?(lv.sl<lv.entry?'long':'short'):/short/i.test(a.side||a.signal||'')?'short':'long';
+  [['cEntry','entry'],['cSL','sl'],['cTP1','tp1'],['cTP2','tp2']].forEach(([i,kk])=>{if(lv[kk]!=null)$(i).value=+lv[kk].toPrecision(6)});
+  if(a.breakdown&&!a.sample)FACT.forEach(([f,,m])=>{if(a.breakdown[f]!=null)$('s_'+f).value=Math.min(m,Math.round(a.breakdown[f]*2)/2)});
+  if(a.atr15!=null)$('cATR').value=a.atr15;
+  calc();const n={entry:'Entry',sl:'Stop',tp1:'TP1',tp2:'TP2'}[k];toast(n+' moved to '+px(lv[k])+'. Calculator updated.')}
+drawChart();
 
 if(inClaude)$('freeBtn').title='Works in your downloaded copy of this page';
 else{$('scanBtn').title='Deep scan works only inside Claude';}
