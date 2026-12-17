@@ -148,6 +148,46 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
 .pbar{height:10px;border-radius:5px;background:rgba(255,255,255,.06);overflow:hidden;display:flex;margin:10px 0 6px}.pbar i{display:block;height:100%;transition:width .6s var(--ease)}
 .coins{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.coin{background:rgba(255,255,255,.025);border:1px solid var(--edge);border-radius:16px;padding:16px}.coin header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.coin header b{font-size:17px;letter-spacing:-.02em;margin-right:auto}.sb{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;align-items:center;margin:0 0 10px;font-size:12.5px;color:var(--mute)}.sb .bar2{display:flex;height:18px;border-radius:9px;overflow:hidden;background:rgba(255,255,255,.05);font-size:11px;font-weight:600;color:#0a0b0f}.sb .bar2 i{display:flex;align-items:center;padding:0 7px;font-style:normal;white-space:nowrap;transition:width .6s var(--ease)}.coin p{margin:0;color:#cfd3dc;font-size:14.5px;line-height:1.6}
 .plan-hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+
+/* phone layout */
+nav b{flex:none}
+html{scroll-padding-top:64px}
+@media(max-width:600px){
+  .wrap{padding:0 14px}
+  nav .wrap{height:50px;gap:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  nav .wrap::-webkit-scrollbar{display:none}
+  nav b{display:none}
+  nav a{padding:7px 9px;font-size:14px}
+  html{scroll-padding-top:56px}
+  section{padding:28px 0}
+  .card{padding:16px;border-radius:14px}
+  h2{font-size:26px}
+  .lede{font-size:15px}
+  .strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+  .stat{padding:10px 10px;border-radius:12px}
+  .stat b{font-size:20px}
+  .stat span{font-size:11.5px;line-height:1.3;display:block}
+  .stat button{font-size:12.5px;min-height:34px;padding:0 8px}
+  .scanrow input{flex-basis:100%}
+  .scanrow button{flex:1 1 auto}
+  .coins{grid-template-columns:minmax(0,1fr)}
+  .coin{padding:14px}
+  .coin header{flex-wrap:wrap;gap:6px}
+  .sb{grid-template-columns:6.2em minmax(0,1fr);font-size:12px}
+  .sb .bar2{font-size:10.5px}
+  .sb .bar2 i{padding:0 5px}
+  .out{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .out div{padding:9px 10px}
+  .out b{font-size:17px}
+  .out span{font-size:11.5px}
+  .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  input,select,textarea{padding:9px 10px}
+  .verdict{font-size:19px;padding:14px}
+  .verdict small{font-size:13.5px}
+  dl{grid-template-columns:7em minmax(0,1fr);font-size:13.5px}
+  #ladder{min-height:320px}
+  table{font-size:13px}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -249,7 +289,7 @@ label{font-size:12.5px;font-weight:500;letter-spacing:.01em}
         <label>Margin ($)<input id="cMargin" type="number" step="any" inputmode="decimal" value="250"></label>
         <label>Leverage (x)<input id="cLev" type="number" step="any" min="1" inputmode="decimal" value="10"></label>
         <label>Stop-loss price ($)<input id="cSL" type="number" step="any" inputmode="decimal" placeholder="e.g. 179.60"></label>
-        <label>Take-profit price ($)<input id="cTP1" type="number" step="any" inputmode="decimal" placeholder="optional, uses the scan's TP"></label>
+        <label>Take-profit price ($)<input id="cTP1" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
       </div>
     </div>
     <div>
