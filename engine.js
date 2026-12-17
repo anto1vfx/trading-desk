@@ -441,7 +441,7 @@ function brief(r){const v=r.v||{},b4=v['4h']?.bias,b1=v['1h']?.bias,b15=v['15m']
   if(r.fc)sum+=r.fc.rising?.5:-.5;const tr=ex.top&&ex.top.ratio;if(tr)sum+=Math.max(-.5,Math.min(.5,(tr-1)));
   if(rs!=null)sum+=rs>=70?-.3:rs<=30?.3:0;if(r.f8!=null)sum+=r.f8>.0005?-.3:r.f8<-.0005?.3:0;
   const bull=Math.round(Math.max(5,Math.min(95,50+50*sum/4.1)));
-  return{pair:r.pair,dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' '),bull,topR:tr||null,allR:r.ls||null}}
+  return{pair:r.pair,sym:r.sym||String(r.pair||'').split('/')[0],dir,score:+(+r.score||0).toFixed(2),signal:r.signal,text:s.join(' '),bull,topR:tr||null,allR:r.ls||null,px:p,atr:r.atr15,lo:lo||null,hi:hi||null,side:r.side||null,plan:r.planAny&&!r.planAny.synthetic?{entry:r.planAny.entry,sl:r.planAny.sl,tp:r.planAny.tp1,why:r.planAny.why1,type:r.planAny.type}:null,strong:!!(r.signal&&String(r.signal).startsWith('STRONG'))}}
 async function scan(coins,opt={}){const prog=opt.onProgress||(()=>{}),sources=opt.sources||SOURCES;
   const list=[...new Set(['BTC',...coins])];const loaded={};let done=0;
   prog('Fetching '+list.length+' coins on 4 timeframes',5);
